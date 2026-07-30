@@ -20,7 +20,7 @@ WebDAV 目标目录需要事先存在，账号需要具备 `GET`、`PUT`、`PROP
 
 ## 构建
 
-无需安装 npm 依赖。先运行检查和测试：
+构建脚本使用 Node.js 标准库，无需安装 npm 依赖。先运行检查和测试：
 
 ```powershell
 npm test
@@ -37,8 +37,10 @@ npm run build:zip
 
 ```powershell
 npm run build:crx
-# Chrome 不在默认位置时：
-powershell -ExecutionPolicy Bypass -File scripts/build-crx.ps1 -ChromePath "D:\Apps\Chrome\chrome.exe"
+# Chrome 不在默认位置时（PowerShell）：
+$env:CHROME_PATH = "D:\Apps\Chrome\chrome.exe"
+npm run build:crx
+# Bash：CHROME_PATH=/path/to/chrome npm run build:crx
 ```
 
 首次构建会在仓库根目录生成 `shared-browser.pem`，后续构建自动复用，以保持扩展 ID 不变。该私钥已被 Git 忽略，必须单独安全备份。产物位于 `dist/`。
