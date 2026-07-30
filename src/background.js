@@ -46,6 +46,8 @@ chrome.cookies.onChanged.addListener(({ cookie }) => {
 
 chrome.alarms.onAlarm.addListener(async ({ name }) => {
   if (name !== "cookie-sync") return;
+  const state = await chrome.storage.local.get(STATE_DEFAULTS);
+  if (!state.cookieEnabled || !state.cookieAuto) return;
   const tabs = await chrome.tabs.query({});
   const config = await chrome.storage.sync.get(DEFAULTS);
   if (tabs.some((tab) => /^https?:/i.test(tab.url || "") && domainAllowed(new URL(tab.url).hostname, config.domainAllowlist))) {
@@ -228,6 +230,7 @@ async function setFeatureState(feature, key, value) {
   if (!['fingerprint', 'cookie'].includes(feature) || !['enabled', 'auto'].includes(key)) throw new Error("无效开关");
   const storageKey = `${feature}${key[0].toUpperCase()}${key.slice(1)}`;
   await chrome.storage.local.set({ [storageKey]: value });
+  if (feature === "cookie") await configureCookieAlarm();
   if (feature === "fingerprint" && key === "enabled") {
     if (!value) await clearFingerprintFromTabs();
     else {
@@ -284,8 +287,12 @@ async function reconcileFingerprintAllowlist(oldList, newList) {
 }
 
 async function configureCookieAlarm() {
-  const config = await chrome.storage.sync.get(DEFAULTS);
+  const [config, state] = await Promise.all([
+    chrome.storage.sync.get(DEFAULTS),
+    chrome.storage.local.get(STATE_DEFAULTS)
+  ]);
   await chrome.alarms.clear("cookie-sync");
+  if (!state.cookieEnabled || !state.cookieAuto) return;
   await chrome.alarms.create("cookie-sync", { periodInMinutes: Math.max(1, Number(config.cookieSyncInterval) || 1) });
 }
 
