@@ -25,7 +25,7 @@
         </div>
       </section>
       <section class="settings-section">
-        <div class="section-title scope-title"><span>02</span><div><h2>全局作用范围</h2><p>同时限制浏览器指纹覆盖和 Cookie 全端共享</p></div><div class="allowlist-tools"><button id="uploadAllowlist" type="button" aria-label="上传白名单" title="上传白名单" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 5 5m-5-5-5 5M5 20h14"/></svg></button><button id="downloadAllowlist" type="button" aria-label="下载白名单" title="下载白名单" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg></button></div></div>
+        <div class="section-title scope-title"><span>02</span><div><h2>全局作用范围</h2><p>同时限制远程浏览器指纹使用和远程 Cookie 共享</p></div><div class="allowlist-tools"><button id="uploadAllowlist" type="button" aria-label="上传白名单" title="上传白名单" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 5 5m-5-5-5 5M5 20h14"/></svg></button><button id="downloadAllowlist" type="button" aria-label="下载白名单" title="下载白名单" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg></button></div></div>
         <label>全局域名白名单
           <textarea id="domainAllowlist" rows="7" placeholder=".&#10;!.example.com&#10;allowed.example.com" required></textarea>
           <span class="field-help"><code>.</code> 匹配所有域名和 IP；<code>.openai.com</code> 匹配该域名及所有子域名；<code>chatgpt.com</code> 仅匹配该域名。以 <code>!</code> 开头表示排除，规则从上到下执行，后面的匹配结果会覆盖前面的结果。</span>
