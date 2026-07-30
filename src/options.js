@@ -66,9 +66,9 @@ async function loadLogs() {
     course.textContent = entry.course || "—";
     const domains = document.createElement("span");
     domains.textContent = entry.domains?.length ? entry.domains.join(", ") : "—";
-    const result = document.createElement("span");
-    result.textContent = entry.detail || "—";
-    row.append(time, level, mode, operation, course, domains, result);
+    const details = document.createElement("span");
+    details.textContent = entry.detail || "—";
+    row.append(time, level, mode, operation, course, domains, details);
     list.append(row);
   }
 }

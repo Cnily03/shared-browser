@@ -286,6 +286,24 @@ function comparableCookies(cookies) {
   })));
 }
 
+function diffCookies(before, after) {
+  const beforeMap = new Map(before.map((cookie) => [cookieKey(cookie), cookie]));
+  const afterMap = new Map(after.map((cookie) => [cookieKey(cookie), cookie]));
+  let added = 0;
+  let removed = 0;
+  let updated = 0;
+  for (const [key, cookie] of afterMap) {
+    if (!beforeMap.has(key)) added += 1;
+    else if (comparableCookies([beforeMap.get(key)]) !== comparableCookies([cookie])) updated += 1;
+  }
+  for (const key of beforeMap.keys()) if (!afterMap.has(key)) removed += 1;
+  return { added, removed, updated };
+}
+
+function cookieDiffDetail(diff, suffix = "") {
+  return `Added: ${diff.added}; Removed: ${diff.removed}; Updated: ${diff.updated}${suffix ? `; ${suffix}` : ""}`;
+}
+
 async function uploadCookies(manual, changedDomains = null, course = manual ? "Popup upload button" : "Automatic trigger") {
   const config = await settings();
   const cookies = await allAllowedCookies(config.domainAllowlist);
@@ -299,6 +317,11 @@ async function uploadCookies(manual, changedDomains = null, course = manual ? "P
   const remoteDomainSet = new Set(remoteDomains);
   const changedDomainsForLog = [...domains].filter((domain) => !remoteDomainSet.has(domain) || !cache.domains[domain]
     || comparableCookies(localGroups[domain] || []) !== comparableCookies(cache.domains[domain].cookies || []));
+  const uploadDiff = changedDomainsForLog.reduce((total, domain) => {
+    const diff = diffCookies(cache.domains[domain]?.cookies || [], localGroups[domain] || []);
+    total.added += diff.added; total.removed += diff.removed; total.updated += diff.updated;
+    return total;
+  }, { added: 0, removed: 0, updated: 0 });
   for (const domain of domains) {
     if (!domainAllowed(domain, config.domainAllowlist)) continue;
     const payload = { schemaVersion: 3, domain, updatedAt: timestamp, cookies: localGroups[domain] || [] };
@@ -306,7 +329,8 @@ async function uploadCookies(manual, changedDomains = null, course = manual ? "P
     cache.domains[domain] = payload;
   }
   await chrome.storage.local.set({ cachedCookies: cache, cookieLastUploadAt: timestamp });
-  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Upload", course, domains: changedDomainsForLog, detail: `${cookies.length} cookies inspected; ${changedDomainsForLog.length} domains changed` });
+  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Upload", course, domains: changedDomainsForLog,
+    detail: cookieDiffDetail(uploadDiff, `${cookies.length} cookies inspected`) });
   return { ok: true, message: `${manual ? "已上载" : "已自动上载"} ${cookies.length} 个 Cookie，涉及 ${Object.keys(localGroups).length} 个域名` };
 }
 
@@ -316,11 +340,13 @@ async function downloadCookies(manual, course = manual ? "Popup Fetch button" : 
   const cache = normalizeCookieCache(cachedCookies);
   const remoteDomains = await listRemoteCookieDomains(config);
   if (!remoteDomains.length) {
-    await ActivityLogger.warn({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", course, detail: "No remote files matching allowlist" });
+    await ActivityLogger.warn({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", course,
+      detail: cookieDiffDetail({ added: 0, removed: 0, updated: 0 }, "No remote files matching allowlist") });
     return { ok: true, message: "远程暂无匹配白名单的 Cookie 缓存" };
   }
   let adopted = 0;
   const adoptedDomains = [];
+  const fetchDiff = { added: 0, removed: 0, updated: 0 };
   for (const domain of remoteDomains) {
     const remote = await getJson(joinUrl(config.webdavUrl, config.cookieDirectory, `${domain}.json`), true);
     if (!remote) continue;
@@ -328,12 +354,15 @@ async function downloadCookies(manual, course = manual ? "Popup Fetch button" : 
     const payload = { ...remote, cookies: remote.cookies.filter((cookie) => cookie.domain === domain && domainAllowed(cookie.domain, config.domainAllowlist)) };
     const local = cache.domains[domain];
     if (!manual && local?.updatedAt && Date.parse(payload.updatedAt || 0) <= Date.parse(local.updatedAt || 0)) continue;
+    const diff = diffCookies(local?.cookies || [], payload.cookies);
+    fetchDiff.added += diff.added; fetchDiff.removed += diff.removed; fetchDiff.updated += diff.updated;
     cache.domains[domain] = payload;
     adopted += 1;
-    adoptedDomains.push(domain);
+    if (diff.added || diff.removed || diff.updated) adoptedDomains.push(domain);
   }
   if (!adopted) {
-    await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", course, detail: "Local cache is up to date; no domains changed" });
+    await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", course,
+      detail: cookieDiffDetail({ added: 0, removed: 0, updated: 0 }, "Local cache is up to date") });
     return { ok: true, message: "本地已是最新 Cookie" };
   }
   await chrome.storage.local.set({ cookieLastSyncAt: new Date().toISOString() });
@@ -341,10 +370,12 @@ async function downloadCookies(manual, course = manual ? "Popup Fetch button" : 
   const cookieList = cachedCookieList(cache, config.domainAllowlist);
   if (cookieEnabled) {
     const applied = await replaceAllowedCookies(cookieList, config.domainAllowlist);
-    await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch & Apply", course, domains: adoptedDomains, detail: `${applied} cookies applied` });
+    await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch & Apply", course, domains: adoptedDomains,
+      detail: cookieDiffDetail(fetchDiff, `${applied} cookies applied`) });
     return { ok: true, message: `已载入 ${adopted} 个域名，并应用 ${applied} 个 Cookie` };
   }
-  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", course, domains: adoptedDomains, detail: "Fetched to cache; master switch off" });
+  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", course, domains: adoptedDomains,
+    detail: cookieDiffDetail(fetchDiff, "Fetched to cache; master switch off") });
   return { ok: true, message: `已载入 ${adopted} 个域名到本地缓存；未改动浏览器 Cookie` };
 }
 

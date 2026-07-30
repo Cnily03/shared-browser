@@ -14,7 +14,7 @@ Chrome Manifest V3 扩展，通过 WebDAV 在全局域名白名单内共享浏�
 弹窗会分别显示最近一次成功 Fetch 和 Upload 的时间。底部的“指纹已就绪”和“Cookie 已就绪”可点击清空对应缓存；清空缓存不会立即改动当前页面或浏览器 Cookie。
 
 设置页包含本次浏览器启动期间的英文活动日志，按 `Time / Level / Mode / Operation / Course / Domains / Result` 分列展示。`Course` 会说明 Popup 按钮、导航提交、定时轮询、Cookie change 事件、缓存缺失或 Options 操作等具体触发原因。日志最多保留 300 条，浏览器重新启动时自动清空，也可在设置页手动刷新或清空。
-日志的 `Domains` 只显示实际发生数据变化的 Cookie Domain。全量轮询、指纹这种全局对象、没有发现变化的 Fetch 以及未命中远程文件时显示 `—`；Cookie Upload 仅列出最终检测为有变化或远程缺失的 Domain，Cookie Fetch 仅列出真正采用了远程新版本的 Domain。
+日志的 `Domains` 只显示实际发生数据变化的 Cookie Domain。Scheduled Fetch 发现变化时同样显示变化 Domain，没有发现变化时显示 `—`；指纹这种全局对象和未命中远程文件时也显示 `—`。Cookie Upload 仅列出最终检测为有变化或远程缺失的 Domain，Cookie Fetch 仅列出内容真正变化的 Domain。最后一列命名为 `Details`，Cookie Fetch / Upload 会显示 `Added / Removed / Updated` 数量。
 远程读取统一称为 `Fetch`，写入页面或 Cookie Store 称为 `Apply`，远程写入称为 `Upload`；Fetch 后立即 Apply 的操作显示为 `Fetch & Apply`。Cookie 原状态保存称为 `Backup`，恢复原状态称为 `Restore`。总开关不单独记录 switch 日志，而是记录它实际触发的 Apply、Backup、Restore 或 Fetch & Apply，并在 Course 中注明开关原因。Options 页的“测试连接”位于 WebDAV 标题栏右上角，“保存设置”位于 Activity Log 上方，Activity Log 为页面最后一个区块。
 这些英文术语仅用于活动日志；Popup 和 Options 的操作按钮及状态消息保持中文。Cookie 全端共享与自动选项同时开启时，Popup 会显示“作用域内的配置会话将被共享”警告。点击底部缓存状态时不会弹出 Alert：第一次点击会在原位显示“清理指纹缓存”或“清理 Cookie 缓存”，3 秒内再次点击才会执行清理。
 
