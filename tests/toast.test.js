@@ -20,7 +20,8 @@ test("Toast 管理类创建并平滑关闭顶部提示", async () => {
       this.listeners = {};
       this.style = {};
       this.layoutReads = 0;
-      this.classList = { add: (...names) => { this.addedClasses = names; } };
+      this.addedClasses = [];
+      this.classList = { add: (...names) => { this.addedClasses.push(...names); } };
     }
     setAttribute(name, value) { this.attributes[name] = value; }
     addEventListener(name, listener) { this.listeners[name] = listener; }
@@ -44,6 +45,6 @@ test("Toast 管理类创建并平滑关闭顶部提示", async () => {
   assert.equal(handle.element.layoutReads, 2);
   assert.equal(manager.container.children.length, 1);
   await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.deepEqual(handle.element.addedClasses, ["toast-leaving"]);
+  assert.deepEqual(handle.element.addedClasses, ["toast-leaving", "toast-collapsing"]);
   assert.equal(manager.container.children.length, 0);
 });

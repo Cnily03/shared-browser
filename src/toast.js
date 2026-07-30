@@ -5,7 +5,8 @@
     constructor(options = {}) {
       this.document = options.document || root.document;
       this.maxVisible = options.maxVisible || 4;
-      this.exitDuration = options.exitDuration ?? 220;
+      this.fadeDuration = options.fadeDuration ?? options.exitDuration ?? 140;
+      this.collapseDuration = options.collapseDuration ?? options.exitDuration ?? 220;
       this.durations = { info: 2600, success: 3000, error: 4200, ...options.durations };
       this.items = [];
       this.container = this.document.createElement("div");
@@ -67,7 +68,10 @@
       const nextFrame = root.requestAnimationFrame || ((callback) => setTimeout(callback, 0));
       nextFrame(() => {
         element.classList.add("toast-leaving");
-        element.toastExitTimer = setTimeout(() => element.remove(), this.exitDuration);
+        element.toastFadeTimer = setTimeout(() => {
+          element.classList.add("toast-collapsing");
+          element.toastExitTimer = setTimeout(() => element.remove(), this.collapseDuration);
+        }, this.fadeDuration);
       });
     }
 
