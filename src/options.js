@@ -29,11 +29,11 @@ document.querySelector("#test").addEventListener("click", async () => {
   try {
     await save();
     testMessage.className = "";
-    testMessage.textContent = "Connecting…";
+    testMessage.textContent = "正在连接…";
     const result = await chrome.runtime.sendMessage({ type: "testWebdav" });
     if (!result.ok) throw new Error(result.error);
     testMessage.className = "success";
-    testMessage.textContent = "Connection successful";
+    testMessage.textContent = "连接成功";
   } catch (error) { testMessage.className = "error"; testMessage.textContent = error.message; }
 });
 

@@ -14,7 +14,7 @@ Chrome Manifest V3 扩展，通过 WebDAV 在全局域名白名单内共享浏�
 弹窗会分别显示最近一次成功 Fetch 和 Upload 的时间。底部的“指纹已就绪”和“Cookie 已就绪”可点击清空对应缓存；清空缓存不会立即改动当前页面或浏览器 Cookie。
 
 设置页包含本次浏览器启动期间的英文活动日志，按 `Time / Level / Mode / Operation / Course / Domains / Result` 分列展示。`Course` 会说明 Popup 按钮、导航提交、定时轮询、Cookie change 事件、缓存缺失或 Options 操作等具体触发原因。日志最多保留 300 条，浏览器重新启动时自动清空，也可在设置页手动刷新或清空。
-远程读取统一称为 `Fetch`，写入页面或 Cookie Store 称为 `Apply`，远程写入称为 `Upload`；Fetch 后立即 Apply 的操作显示为 `Fetch & Apply`。Cookie 原状态保存称为 `Backup`，恢复原状态称为 `Restore`。总开关不单独记录 switch 日志，而是记录它实际触发的 Apply、Backup、Restore 或 Fetch & Apply，并在 Course 中注明开关原因。Options 页的 Test Connection 位于 WebDAV 区块末尾，Save Settings 位于 Activity Log 上方，Activity Log 为页面最后一个区块。
+远程读取统一称为 `Fetch`，写入页面或 Cookie Store 称为 `Apply`，远程写入称为 `Upload`；Fetch 后立即 Apply 的操作显示为 `Fetch & Apply`。Cookie 原状态保存称为 `Backup`，恢复原状态称为 `Restore`。总开关不单独记录 switch 日志，而是记录它实际触发的 Apply、Backup、Restore 或 Fetch & Apply，并在 Course 中注明开关原因。Options 页的“测试连接”位于 WebDAV 标题栏右上角，“保存设置”位于 Activity Log 上方，Activity Log 为页面最后一个区块。
 
 ### 浏览器指纹覆盖
 
