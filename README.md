@@ -31,7 +31,7 @@ Toast 消失时会先淡出并轻微上移，再平滑收起自身高度与间�
 - 关闭：停止所有自动下载和指纹覆盖，保留本地缓存。“始终采用远程”即使处于开启状态也不会工作。
 - Fetch：远程指纹写入本地缓存；开关开启时立即 Apply 到已打开的白名单页面，此时称为 `Fetch & Apply`。
 - Upload：读取浏览器未被覆盖的实际指纹，Upload 并同时写入本地缓存。开关开启时，该实际指纹会成为新的覆盖值。
-- 指纹快照使用 schema 3，包含 FingerprintJS 会读取的主要 JavaScript 可见信号：Navigator 与 UA-CH、插件与 MIME、屏幕/方向/DPR、时区与 Locale、媒体查询、存储与触摸能力、`fontPreferences` 的 7 组字体预设宽度、Canvas 文本/几何输出、WebGL 参数/扩展/着色器精度，以及 OfflineAudioContext 渲染值。采集期间会临时恢复原始 API，完成后重新应用覆盖，避免把当前被覆盖的值误当作实际指纹上传。
+- 指纹快照使用 schema 3，包含 FingerprintJS 会读取的主要 JavaScript 可见信号：Navigator 与 UA-CH、插件与 MIME、屏幕/方向/DPR、时区与 Locale、媒体查询、存储与触摸能力、`fonts` 已安装字体列表及测量尺寸、`fontPreferences` 的 7 组字体预设宽度、Canvas 文本/几何输出、WebGL 参数/扩展/着色器精度，以及 OfflineAudioContext 渲染值。采集期间会临时恢复原始 API，完成后重新应用覆盖，避免把当前被覆盖的值误当作实际指纹上传。
 - 页面通过全局 `FingerprintJS.load().get()` 使用 FingerprintJS 时，扩展会保存完整的 `visitorId`、`components`、版本和置信度结果，并在白名单页面返回远程结果；因此两个设备在同一 FingerprintJS 版本和全局 API 调用方式下会得到相同的 FingerprintJS 结果。旧版 schema 1/2 指纹文件仍可读取。
 - 始终采用远程：每次打开或刷新白名单页面，以及到达统一自动检查间隔时重新 Fetch 远程指纹。该选项已开启时，打开总开关会立即 Fetch 一次；在总开关已开启时再打开该选项，也会立即 Fetch。指纹 Upload 始终需要手动触发。
 - 总开关和“始终采用远程”同时开启时，界面以绿色开关和下载按钮在线指示点表示自动下载正在工作。

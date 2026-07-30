@@ -76,7 +76,7 @@ test("FingerprintJS 首次加载会等待缓存应用完成", async () => {
 
 test("指纹快照覆盖 FingerprintJS 的主要可见信号", () => {
   for (const token of [
-    "userAgentData", "plugins", "devicePixelRatio", "captureCanvas", "captureWebgl", "captureAudio", "captureFontPreferences", "patchFontPreferences",
+    "userAgentData", "plugins", "devicePixelRatio", "captureCanvas", "captureWebgl", "captureAudio", "captureFontPreferences", "captureFonts", "patchFontPreferences", "patchFontDetectionWindow",
     "getShaderPrecisionFormat", "matchMedia", "getTimezoneOffset", "OfflineAudioContext", "fingerprintJS"
   ]) assert.match(source, new RegExp(token));
 });

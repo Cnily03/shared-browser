@@ -29,8 +29,21 @@
     min: { fontSize: "1px" },
     system: { fontFamily: "system-ui" }
   };
+  const fontTestText = "mmMwWLliI0O&1";
+  const fontBaseFamilies = ["monospace", "sans-serif", "serif"];
+  const fontCandidates = [
+    "sans-serif-thin", "ARNO PRO", "Agency FB", "Arabic Typesetting", "Arial Unicode MS", "AvantGarde Bk BT",
+    "BankGothic Md BT", "Batang", "Bitstream Vera Sans Mono", "Calibri", "Century", "Century Gothic", "Clarendon",
+    "EUROSTILE", "Franklin Gothic", "Futura Bk BT", "Futura Md BT", "GOTHAM", "Gill Sans", "HELV",
+    "Haettenschweiler", "Helvetica Neue", "Humanst521 BT", "Leelawadee", "Letter Gothic", "Levenim MT",
+    "Lucida Bright", "Lucida Sans", "Menlo", "MS Mincho", "MS Outlook", "MS Reference Specialty", "MS UI Gothic",
+    "MT Extra", "MYRIAD PRO", "Marlett", "Meiryo UI", "Microsoft Uighur", "Minion Pro", "Monotype Corsiva",
+    "PMingLiU", "Pristina", "SCRIPTINA", "Segoe UI Light", "Serifa", "SimHei", "Small Fonts", "Staccato222 BT",
+    "TRAJAN PRO", "Univers CE 55 Medium", "Vrinda", "ZWAdobeF"
+  ];
   const descriptorRecords = new Map();
   const fontPreferenceRecords = [];
+  const fontDetectionRecords = [];
   const wrappedFingerprintApis = new WeakMap();
   const wrappedFingerprintAgents = new WeakMap();
   let appliedFingerprint = null;
@@ -121,6 +134,13 @@
       try {
         prototype.getBoundingClientRect = getBoundingClientRect;
         delete prototype.__sharedBrowserFontPreferencesPatched;
+      } catch {}
+    }
+    for (const { prototype, widthDescriptor, heightDescriptor } of fontDetectionRecords.splice(0)) {
+      try {
+        Object.defineProperty(prototype, "offsetWidth", widthDescriptor);
+        Object.defineProperty(prototype, "offsetHeight", heightDescriptor);
+        delete prototype.__sharedBrowserFontsPatched;
       } catch {}
     }
   }
@@ -315,6 +335,55 @@
     }
   }
 
+  async function captureFonts() {
+    if (!document.body) return null;
+    const iframe = document.createElement("iframe");
+    iframe.style.setProperty("display", "block", "important");
+    iframe.style.position = "absolute";
+    iframe.style.top = "0";
+    iframe.style.left = "0";
+    iframe.style.visibility = "hidden";
+    iframe.src = "about:blank";
+    try {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Font detection iframe timeout")), 2000);
+        iframe.onload = () => { clearTimeout(timer); resolve(); };
+        iframe.onerror = () => { clearTimeout(timer); reject(new Error("Font detection iframe failed")); };
+        document.body.appendChild(iframe);
+      });
+      const iframeDocument = iframe.contentWindow?.document;
+      if (!iframeDocument?.body) return null;
+      iframeDocument.body.style.fontSize = "48px";
+      const container = iframeDocument.createElement("div");
+      container.style.setProperty("visibility", "hidden", "important");
+      const createSpan = (fontFamily) => {
+        const span = iframeDocument.createElement("span");
+        span.style.position = "absolute";
+        span.style.top = "0";
+        span.style.left = "0";
+        span.style.fontFamily = fontFamily;
+        span.textContent = fontTestText;
+        container.appendChild(span);
+        return span;
+      };
+      const baseSpans = Object.fromEntries(fontBaseFamilies.map((base) => [base, createSpan(base)]));
+      const candidateSpans = Object.fromEntries(fontCandidates.map((font) => [font,
+        Object.fromEntries(fontBaseFamilies.map((base) => [base, createSpan(`'${font}',${base}`)]))]));
+      iframeDocument.body.appendChild(container);
+      const readSize = (element) => ({ width: element.offsetWidth, height: element.offsetHeight });
+      const base = Object.fromEntries(fontBaseFamilies.map((family) => [family, readSize(baseSpans[family])]));
+      const candidates = Object.fromEntries(fontCandidates.map((font) => [font,
+        Object.fromEntries(fontBaseFamilies.map((family) => [family, readSize(candidateSpans[font][family])]))]));
+      const fonts = fontCandidates.filter((font) => fontBaseFamilies.some((family) =>
+        candidates[font][family].width !== base[family].width || candidates[font][family].height !== base[family].height));
+      return { fonts, measurements: { base, candidates } };
+    } catch (error) {
+      return { error: error.message, fonts: [], measurements: null };
+    } finally {
+      iframe.remove();
+    }
+  }
+
   function wrapFingerprintAgent(agent) {
     if (!agent || typeof agent !== "object" || typeof agent.get !== "function") return agent;
     if (wrappedFingerprintAgents.has(agent)) return wrappedFingerprintAgents.get(agent);
@@ -397,10 +466,11 @@
       try { highEntropyValues = uaData?.getHighEntropyValues ? await uaData.getHighEntropyValues(uaHighEntropyHints) : null; } catch {}
       const dateOptions = original.dateTimeFormat().resolvedOptions();
       const orientation = screen.orientation ? { type: screen.orientation.type, angle: screen.orientation.angle } : null;
-      const [audio, measuredFontPreferences, fingerprintJS] = await Promise.all([
-        captureAudio(), captureFontPreferences(), captureFingerprintJS()
+      const [audio, measuredFontPreferences, measuredFonts, fingerprintJS] = await Promise.all([
+        captureAudio(), captureFontPreferences(), captureFonts(), captureFingerprintJS()
       ]);
       const fingerprintJSFontPreferences = fingerprintJS?.result?.components?.fontPreferences?.value;
+      const fingerprintJSFonts = fingerprintJS?.result?.components?.fonts?.value;
       return {
         schemaVersion: 2,
         capturedAt: new Date().toISOString(),
@@ -429,6 +499,8 @@
         },
         vendorFlavors: Object.fromEntries(vendorFlavorKeys.map((key) => [key, key in window])),
         fontPreferences: fingerprintJSFontPreferences || measuredFontPreferences,
+        fonts: fingerprintJSFonts || measuredFonts?.fonts || [],
+        fontMeasurements: measuredFonts?.measurements || null,
         canvas: captureCanvas(),
         webgl: captureWebgl(),
         audio,
@@ -464,6 +536,7 @@
   }
 
   function patchFontPreferenceWindow(targetWindow, snapshot) {
+    if (!snapshot || snapshot.error) return;
     const prototype = targetWindow?.Element?.prototype;
     if (!prototype || prototype.__sharedBrowserFontPreferencesPatched) return;
     const originalRect = prototype.getBoundingClientRect;
@@ -484,13 +557,57 @@
     };
   }
 
-  function patchFontPreferences(snapshot) {
-    if (!snapshot || snapshot.error || !original.nodeAppendChild || !globalThis.Node) return;
+  function fontProbe(element) {
+    if (element?.tagName !== "SPAN" || element.textContent !== fontTestText) return null;
+    const family = element.style?.fontFamily?.trim();
+    if (!family) return null;
+    if (fontBaseFamilies.includes(family)) return { base: family, font: null };
+    const parts = family.split(",");
+    const base = parts.pop()?.trim();
+    if (!fontBaseFamilies.includes(base)) return null;
+    const font = parts.join(",").trim().replace(/^['"]|['"]$/g, "");
+    return font ? { base, font } : null;
+  }
+
+  function patchFontDetectionWindow(targetWindow, fonts, measurements) {
+    const prototype = targetWindow?.HTMLElement?.prototype;
+    if (!prototype || prototype.__sharedBrowserFontsPatched) return;
+    const widthDescriptor = Object.getOwnPropertyDescriptor(prototype, "offsetWidth");
+    const heightDescriptor = Object.getOwnPropertyDescriptor(prototype, "offsetHeight");
+    if (!widthDescriptor?.get || !heightDescriptor?.get) return;
+    const available = new Set(fonts || []);
+    const baseCache = { width: {}, height: {} };
+    const metric = (element, dimension, originalGetter) => {
+      const probe = fontProbe(element);
+      if (!probe) return originalGetter.call(element);
+      if (!probe.font) {
+        const value = measurements?.base?.[probe.base]?.[dimension] ?? originalGetter.call(element);
+        baseCache[dimension][probe.base] = value;
+        return value;
+      }
+      const measured = measurements?.candidates?.[probe.font]?.[probe.base]?.[dimension];
+      if (Number.isFinite(measured)) return measured;
+      const base = measurements?.base?.[probe.base]?.[dimension] ?? baseCache[dimension][probe.base] ?? originalGetter.call(element);
+      return available.has(probe.font) ? base + 1 : base;
+    };
+    try { Object.defineProperty(prototype, "__sharedBrowserFontsPatched", { configurable: true, value: true }); } catch {}
+    fontDetectionRecords.push({ prototype, widthDescriptor, heightDescriptor });
+    Object.defineProperty(prototype, "offsetWidth", { ...widthDescriptor, get() { return metric(this, "width", widthDescriptor.get); } });
+    Object.defineProperty(prototype, "offsetHeight", { ...heightDescriptor, get() { return metric(this, "height", heightDescriptor.get); } });
+  }
+
+  function patchFontPreferences(snapshot, fonts, measurements) {
+    if ((!snapshot || snapshot.error) && !Array.isArray(fonts)) return;
+    if (!original.nodeAppendChild || !globalThis.Node) return;
     Node.prototype.appendChild = function (child) {
       const isIframe = child?.tagName === "IFRAME";
-      if (isIframe) child.addEventListener("load", () => patchFontPreferenceWindow(child.contentWindow, snapshot), { capture: true, once: true });
+      const patchWindow = () => {
+        patchFontPreferenceWindow(child.contentWindow, snapshot);
+        patchFontDetectionWindow(child.contentWindow, fonts, measurements);
+      };
+      if (isIframe) child.addEventListener("load", patchWindow, { capture: true, once: true });
       const result = original.nodeAppendChild.call(this, child);
-      if (isIframe) patchFontPreferenceWindow(child.contentWindow, snapshot);
+      if (isIframe) patchWindow();
       return result;
     };
   }
@@ -601,7 +718,11 @@
       if (fp.storage?.[storageName] === false) define(window, "window", storageName, null);
     }
     if (fp.touch?.touchStart && !("ontouchstart" in window)) define(window, "window", "ontouchstart", null);
-    patchFontPreferences(fp.fontPreferences || fp.fingerprintJS?.result?.components?.fontPreferences?.value);
+    patchFontPreferences(
+      fp.fontPreferences || fp.fingerprintJS?.result?.components?.fontPreferences?.value,
+      fp.fonts || fp.fingerprintJS?.result?.components?.fonts?.value,
+      fp.fontMeasurements
+    );
     patchCanvas(fp.canvas);
     patchWebgl(globalThis.WebGLRenderingContext?.prototype, {
       getParameter: original.webglGetParameter,
