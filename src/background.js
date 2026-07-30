@@ -353,7 +353,7 @@ function changedCookieDomains(before, after) {
 }
 
 function cookieDiffDetail(diff, suffix = "") {
-  return `Added: ${diff.added}; Removed: ${diff.removed}; Updated: ${diff.updated}${suffix ? `; ${suffix}` : ""}`;
+  return `Added: ${diff.added}, Removed: ${diff.removed}, Updated: ${diff.updated}${suffix ? `; ${suffix}` : ""}`;
 }
 
 async function uploadCookies(manual, changedDomains = null, reason = manual ? "Popup upload button" : "Automatic trigger") {
