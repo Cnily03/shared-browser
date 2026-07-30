@@ -12,9 +12,9 @@
     <section class="feature">
       <div class="feature-head">
         <label class="switch-row"><span>浏览器指纹覆盖</span><input type="checkbox" data-feature="fingerprint" data-key="enabled"><i></i></label>
-        <label class="switch-row compact"><span>自动</span><input type="checkbox" data-feature="fingerprint" data-key="auto"><i></i></label>
+        <label class="switch-row compact"><span>始终采用远程</span><input type="checkbox" data-feature="fingerprint" data-key="auto"><i></i></label>
       </div>
-      <p>仅在全局白名单内使用本地指纹缓存</p>
+      <p>远程模式只自动下载，上载始终需要手动操作</p>
       <div class="actions"><button data-action="downloadFingerprint">从远程同步</button><button data-action="uploadFingerprint" class="secondary">向远程上载</button></div>
     </section>
     <section class="feature">
@@ -22,7 +22,7 @@
         <label class="switch-row"><span>Cookie 全端共享</span><input type="checkbox" data-feature="cookie" data-key="enabled"><i></i></label>
         <label class="switch-row compact"><span>自动</span><input type="checkbox" data-feature="cookie" data-key="auto"><i></i></label>
       </div>
-      <p>同步全局白名单表示的全部 Cookie</p>
+      <p>自动模式会双向同步白名单内的全部 Cookie</p>
       <div class="actions"><button data-action="downloadCookies">从远程同步</button><button data-action="uploadCookies" class="secondary">向远程上载</button></div>
     </section>
     <p id="message" role="status"></p>
