@@ -21,6 +21,7 @@ function loadBackground(initialLocal = {}, fetchImpl = fetch) {
   const sync = { domainAllowlist: ".example.com", autoSyncIntervalSeconds: 60 };
   const jar = [{ name: "session", value: "local", domain: ".example.com", path: "/", secure: true, httpOnly: true, storeId: "0" }];
   const cookieWrites = [];
+  const cookieQueries = [];
   const storageArea = (store) => ({
     async get(keys) { return readStorage(store, keys); },
     async set(values) { Object.assign(store, values); },
@@ -32,7 +33,12 @@ function loadBackground(initialLocal = {}, fetchImpl = fetch) {
     webNavigation: { onCommitted: eventTarget() },
     cookies: {
       onChanged: eventTarget(),
-      async getAll() { return jar.map((cookie) => ({ ...cookie })); },
+      async getAll(details = {}) {
+        cookieQueries.push({ ...details });
+        const queryDomain = String(details.domain || "").replace(/^\./, "");
+        return jar.filter((cookie) => !queryDomain || String(cookie.domain).replace(/^\./, "") === queryDomain)
+          .map((cookie) => ({ ...cookie }));
+      },
       async getAllCookieStores() { return [{ id: "0", tabIds: [1] }]; },
       async remove(details) {
         const index = jar.findIndex((cookie) => cookie.name === details.name && cookie.storeId === details.storeId);
@@ -59,7 +65,7 @@ function loadBackground(initialLocal = {}, fetchImpl = fetch) {
     for (const file of files) vm.runInContext(fs.readFileSync(path.join(root, "src", file), "utf8"), context, { filename: file });
   };
   vm.runInContext(fs.readFileSync(path.join(root, "src", "background.js"), "utf8"), context, { filename: "background.js" });
-  return { context, local, sync, jar, cookieWrites };
+  return { context, local, sync, jar, cookieWrites, cookieQueries };
 }
 
 function remoteCache(value = "remote") {
@@ -154,4 +160,16 @@ test("WebDAV 测试使用当前表单配置且不会保存设置", async () => {
   assert.match(requests[0].options.headers.Authorization, /^Basic /);
   assert.equal(sync.webdavUrl, undefined);
   assert.equal(sync.username, undefined);
+});
+
+test("全局白名单规则会枚举全部 Cookie 后按顺序排除", async () => {
+  const { context, jar, cookieQueries } = loadBackground();
+  jar.push(
+    { name: "blocked", value: "x", domain: ".blocked.example", path: "/", secure: true, storeId: "0" },
+    { name: "ip", value: "y", domain: "127.0.0.1", path: "/", secure: false, storeId: "0" }
+  );
+
+  const cookies = await context.allAllowedCookies(".\n!.blocked.example", "0");
+  assert.deepEqual(cookies.map((cookie) => cookie.name).sort(), ["ip", "session"]);
+  assert.deepEqual(cookieQueries, [{ storeId: "0" }]);
 });

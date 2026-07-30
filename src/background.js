@@ -309,7 +309,9 @@ async function activeCookieStoreId() {
 async function allAllowedCookies(allowlist, storeId) {
   const rules = parseDomainAllowlist(allowlist);
   const localStoreId = storeId || await activeCookieStoreId();
-  const queries = rules.flatMap((rule) => {
+  const includedRules = rules.filter((rule) => !rule.startsWith("!"));
+  const queryAll = includedRules.includes(".");
+  const queries = queryAll ? [chrome.cookies.getAll(localStoreId ? { storeId: localStoreId } : {})] : includedRules.flatMap((rule) => {
     const normalized = rule.replace(/^\./, "");
     const domains = rule === normalized ? [normalized] : [rule, normalized];
     return domains.map((domain) => chrome.cookies.getAll({ domain, ...(localStoreId ? { storeId: localStoreId } : {}) }));

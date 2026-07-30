@@ -28,6 +28,16 @@ test("域名白名单区分精确和子域规则", () => {
   assert.deepEqual(parseDomainAllowlist("a.com, b.com\n# note"), ["a.com", "b.com"]);
 });
 
+test("白名单支持全局匹配、顺序排除和后续重新包含", () => {
+  const rules = ".\n!.openai.com\nchat.openai.com";
+  assert.equal(domainAllowed("example.com", rules), true);
+  assert.equal(domainAllowed("127.0.0.1", rules), true);
+  assert.equal(domainAllowed("api.openai.com", rules), false);
+  assert.equal(domainAllowed("chat.openai.com", rules), true);
+  assert.equal(domainAllowed("openai.com", "!.openai.com\n.openai.com"), true);
+  assert.deepEqual(parseDomainAllowlist(".\n! .openai.com\n!\nchat.openai.com"), [".", "!.openai.com", "chat.openai.com"]);
+});
+
 test("下载 Cookie 时只保留可设置字段", () => {
   const value = cookieSetDetails({ name: "sid", value: "x", domain: ".example.com", path: "/", secure: true, httpOnly: true, sameSite: "lax", session: false, expirationDate: 123 });
   assert.equal(value.url, "https://example.com/");

@@ -62,18 +62,25 @@
 
   function parseDomainAllowlist(value) {
     return String(value || "").split(/[\n,]+/).map((item) => item.trim().toLowerCase())
-      .filter((item) => item && !item.startsWith("#"));
+      .filter((item) => item && !item.startsWith("#"))
+      .map((item) => item.startsWith("!") ? `!${item.slice(1).trim()}` : item)
+      .filter((item) => item !== "!");
   }
 
   function domainAllowed(domain, value) {
     const hostname = String(domain || "").toLowerCase().replace(/^\./, "").replace(/\.$/, "");
-    return parseDomainAllowlist(value).some((rule) => {
-      if (rule.startsWith(".")) {
+    let allowed = false;
+    for (const entry of parseDomainAllowlist(value)) {
+      const excluded = entry.startsWith("!");
+      const rule = excluded ? entry.slice(1) : entry;
+      let matches = rule === "." && Boolean(hostname);
+      if (!matches && rule.startsWith(".")) {
         const suffix = rule.slice(1);
-        return hostname === suffix || hostname.endsWith(`.${suffix}`);
-      }
-      return hostname === rule;
-    });
+        matches = hostname === suffix || hostname.endsWith(`.${suffix}`);
+      } else if (!matches) matches = hostname === rule;
+      if (matches) allowed = !excluded;
+    }
+    return allowed;
   }
 
   function basicAuth(username, password) {
