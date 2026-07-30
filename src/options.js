@@ -1,11 +1,48 @@
-const fields = ["webdavUrl", "username", "password", "fingerprintFile", "cookieDirectory", "domainAllowlist", "autoSyncIntervalSeconds"];
+const fields = ["webdavUrl", "username", "password", "fingerprintFile", "cookieDirectory", "allowlistFile", "domainAllowlist", "autoSyncIntervalSeconds"];
 const message = document.querySelector("#message");
 const testMessage = document.querySelector("#testMessage");
+const allowlistFile = document.querySelector("#allowlistFile");
+const allowlistButtons = [document.querySelector("#uploadAllowlist"), document.querySelector("#downloadAllowlist")];
+let allowlistTransferBusy = false;
 document.querySelector("#optionsVersion").textContent = `v${chrome.runtime.getManifest().version}`;
 
 async function load() {
   const values = await chrome.storage.sync.get(SharedBrowser.DEFAULTS);
   fields.forEach((name) => { document.querySelector(`#${name}`).value = values[name]; });
+  updateAllowlistButtons();
+}
+
+function updateAllowlistButtons() {
+  const disabled = allowlistTransferBusy || !allowlistFile.value.trim();
+  allowlistButtons.forEach((button) => { button.disabled = disabled; });
+}
+
+function currentAllowlistTransferConfig() {
+  return Object.fromEntries(["webdavUrl", "username", "password", "allowlistFile"]
+    .map((name) => [name, document.querySelector(`#${name}`).value.trim()]));
+}
+
+async function transferAllowlist(type) {
+  if (!allowlistFile.value.trim()) return;
+  allowlistTransferBusy = true;
+  updateAllowlistButtons();
+  message.className = "";
+  message.textContent = type === "upload" ? "正在上传白名单…" : "正在下载白名单…";
+  try {
+    const request = { type: type === "upload" ? "uploadAllowlistFile" : "downloadAllowlistFile", config: currentAllowlistTransferConfig() };
+    if (type === "upload") request.content = document.querySelector("#domainAllowlist").value;
+    const result = await chrome.runtime.sendMessage(request);
+    if (!result?.ok) throw new Error(result?.error || "白名单远程操作失败");
+    if (type === "download") document.querySelector("#domainAllowlist").value = result.content;
+    message.className = "success";
+    message.textContent = result.message;
+  } catch (error) {
+    message.className = "error";
+    message.textContent = error.message;
+  } finally {
+    allowlistTransferBusy = false;
+    updateAllowlistButtons();
+  }
 }
 
 async function save(event) {
@@ -36,6 +73,9 @@ document.querySelector("#test").addEventListener("click", async () => {
     testMessage.textContent = "连接成功";
   } catch (error) { testMessage.className = "error"; testMessage.textContent = error.message; }
 });
+allowlistFile.addEventListener("input", updateAllowlistButtons);
+document.querySelector("#uploadAllowlist").addEventListener("click", () => transferAllowlist("upload"));
+document.querySelector("#downloadAllowlist").addEventListener("click", () => transferAllowlist("download"));
 
 async function loadLogs() {
   const result = await chrome.runtime.sendMessage({ type: "getLogs" });
