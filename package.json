@@ -9,4 +9,3 @@
     "build:crx": "node scripts/build.js --crx"
   }
 }
-
