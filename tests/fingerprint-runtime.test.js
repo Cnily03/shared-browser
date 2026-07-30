@@ -17,6 +17,7 @@ function createRuntime() {
     console,
     setTimeout,
     clearTimeout,
+    TextEncoder,
     Navigator,
     Screen,
     ScreenOrientation,
@@ -58,6 +59,55 @@ test("页面全局 FingerprintJS 返回远程 visitorId 和完整 components", a
   dispatch({ source: "shared-browser-extension", type: "CLEAR_FINGERPRINT" });
   const restored = await context.FingerprintJS.load().then((agent) => agent.get());
   assert.equal(restored.visitorId, "actual-id");
+});
+
+test("从任一远程字体列表删除字体后 FingerprintJS 不再返回该字体", async () => {
+  const { context, dispatch } = createRuntime();
+  context.FingerprintJS = {
+    async load() {
+      return { async get() { return { visitorId: "actual-id" }; } };
+    }
+  };
+  dispatch({ source: "shared-browser-extension", type: "APPLY_FINGERPRINT", fingerprint: {
+    schemaVersion: 3,
+    navigator: {},
+    fonts: ["Calibri"],
+    fontMeasurements: {
+      base: { monospace: { width: 100, height: 20 } },
+      candidates: { SimHei: { monospace: { width: 120, height: 20 } } }
+    },
+    fingerprintJS: {
+      available: true,
+      result: {
+        visitorId: "old-id",
+        components: {
+          fonts: { value: ["Calibri", "Segoe UI Light", "SimHei"], duration: 1 },
+          canvas: { value: { geometry: "remote" }, duration: 1 }
+        }
+      }
+    }
+  } });
+
+  const result = await context.FingerprintJS.load().then((agent) => agent.get());
+  assert.deepEqual(JSON.parse(JSON.stringify(result.components.fonts.value)), ["Calibri"]);
+  assert.notEqual(result.visitorId, "old-id");
+  assert.match(result.visitorId, /^[0-9a-f]{32}$/);
+
+  dispatch({ source: "shared-browser-extension", type: "APPLY_FINGERPRINT", fingerprint: {
+    schemaVersion: 3,
+    navigator: {},
+    fonts: ["Calibri", "SimHei"],
+    fingerprintJS: {
+      available: true,
+      result: {
+        visitorId: "another-old-id",
+        components: { fonts: { value: ["Calibri"], duration: 1 } }
+      }
+    }
+  } });
+  const reverse = await context.FingerprintJS.load().then((agent) => agent.get());
+  assert.deepEqual(JSON.parse(JSON.stringify(reverse.components.fonts.value)), ["Calibri"]);
+  assert.equal(reverse.visitorId, "another-old-id");
 });
 
 test("FingerprintJS 首次加载会等待缓存应用完成", async () => {

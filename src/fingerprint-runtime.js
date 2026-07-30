@@ -90,6 +90,107 @@
     return value == null ? value : JSON.parse(JSON.stringify(serializable(value)));
   }
 
+  function effectiveFonts(fp) {
+    const topLevel = Array.isArray(fp?.fonts) ? fp.fonts : null;
+    const component = fp?.fingerprintJS?.result?.components?.fonts?.value;
+    const nested = Array.isArray(component) ? component : null;
+    if (topLevel && nested) {
+      const nestedSet = new Set(nested);
+      return topLevel.filter((font) => nestedSet.has(font));
+    }
+    return [...(topLevel || nested || [])];
+  }
+
+  function effectiveFontPreferences(fp) {
+    return fp?.fontPreferences || fp?.fingerprintJS?.result?.components?.fontPreferences?.value || null;
+  }
+
+  function x64Hash128(input) {
+    const bytes = new TextEncoder().encode(input);
+    const mask = 0xffffffffffffffffn;
+    const c1 = 0x87c37b91114253d5n;
+    const c2 = 0x4cf5ad432745937fn;
+    const rotate = (value, bits) => ((value << BigInt(bits)) | (value >> BigInt(64 - bits))) & mask;
+    const read = (offset, length = 8) => {
+      let value = 0n;
+      for (let index = 0; index < length; index += 1) value |= BigInt(bytes[offset + index]) << BigInt(index * 8);
+      return value;
+    };
+    const mix = (value) => {
+      value ^= value >> 33n;
+      value = (value * 0xff51afd7ed558ccdn) & mask;
+      value ^= value >> 33n;
+      value = (value * 0xc4ceb9fe1a85ec53n) & mask;
+      return value ^ (value >> 33n);
+    };
+    let h1 = 0n;
+    let h2 = 0n;
+    const blocks = Math.floor(bytes.length / 16);
+    for (let block = 0; block < blocks; block += 1) {
+      let k1 = read(block * 16);
+      let k2 = read(block * 16 + 8);
+      k1 = (rotate((k1 * c1) & mask, 31) * c2) & mask;
+      h1 ^= k1;
+      h1 = (rotate(h1, 27) + h2) & mask;
+      h1 = (h1 * 5n + 0x52dce729n) & mask;
+      k2 = (rotate((k2 * c2) & mask, 33) * c1) & mask;
+      h2 ^= k2;
+      h2 = (rotate(h2, 31) + h1) & mask;
+      h2 = (h2 * 5n + 0x38495ab5n) & mask;
+    }
+    const tailOffset = blocks * 16;
+    const remainder = bytes.length - tailOffset;
+    if (remainder > 8) {
+      let k2 = read(tailOffset + 8, remainder - 8);
+      k2 = (rotate((k2 * c2) & mask, 33) * c1) & mask;
+      h2 ^= k2;
+    }
+    if (remainder > 0) {
+      let k1 = read(tailOffset, Math.min(8, remainder));
+      k1 = (rotate((k1 * c1) & mask, 31) * c2) & mask;
+      h1 ^= k1;
+    }
+    const length = BigInt(bytes.length);
+    h1 ^= length;
+    h2 ^= length;
+    h1 = (h1 + h2) & mask;
+    h2 = (h2 + h1) & mask;
+    h1 = mix(h1);
+    h2 = mix(h2);
+    h1 = (h1 + h2) & mask;
+    h2 = (h2 + h1) & mask;
+    return h1.toString(16).padStart(16, "0") + h2.toString(16).padStart(16, "0");
+  }
+
+  function hashFingerprintComponents(components) {
+    const canonical = Object.keys(components || {}).sort().map((key) => {
+      const component = components[key];
+      const value = component && Object.hasOwn(component, "error") ? "error" : JSON.stringify(component?.value);
+      return `${key.replace(/([:|\\])/g, "\\$1")}:${value}`;
+    }).join("|");
+    return x64Hash128(canonical);
+  }
+
+  function effectiveFingerprintJSResult(fp) {
+    const result = clone(fp?.fingerprintJS?.result);
+    if (!result?.components) return result;
+    let componentsChanged = false;
+    const nestedFonts = fp?.fingerprintJS?.result?.components?.fonts?.value;
+    if (Array.isArray(fp?.fonts) || Array.isArray(nestedFonts)) {
+      const fonts = effectiveFonts(fp);
+      componentsChanged ||= JSON.stringify(fonts) !== JSON.stringify(nestedFonts);
+      result.components.fonts = { ...(result.components.fonts || {}), value: fonts };
+    }
+    const preferences = effectiveFontPreferences(fp);
+    if (preferences) {
+      const nestedPreferences = fp?.fingerprintJS?.result?.components?.fontPreferences?.value;
+      componentsChanged ||= JSON.stringify(preferences) !== JSON.stringify(nestedPreferences);
+      result.components.fontPreferences = { ...(result.components.fontPreferences || {}), value: clone(preferences) };
+    }
+    if (componentsChanged) result.visitorId = hashFingerprintComponents(result.components);
+    return result;
+  }
+
   function remember(target, namespace, key) {
     const token = `${namespace}:${key}`;
     if (!descriptorRecords.has(token)) descriptorRecords.set(token, { target, key, descriptor: Object.getOwnPropertyDescriptor(target, key) });
@@ -391,8 +492,8 @@
         if (property !== "get") return Reflect.get(target, property, receiver);
         return async (...args) => {
           const actual = await Reflect.apply(target.get, target, args);
-          const remote = appliedFingerprint?.fingerprintJS?.result;
-          return remote ? clone(remote) : actual;
+          const remote = effectiveFingerprintJSResult(appliedFingerprint);
+          return remote || actual;
         };
       }
     });
@@ -584,10 +685,10 @@
         baseCache[dimension][probe.base] = value;
         return value;
       }
-      const measured = measurements?.candidates?.[probe.font]?.[probe.base]?.[dimension];
-      if (Number.isFinite(measured)) return measured;
       const base = measurements?.base?.[probe.base]?.[dimension] ?? baseCache[dimension][probe.base] ?? originalGetter.call(element);
-      return available.has(probe.font) ? base + 1 : base;
+      if (!available.has(probe.font)) return base;
+      const measured = measurements?.candidates?.[probe.font]?.[probe.base]?.[dimension];
+      return Number.isFinite(measured) ? measured : base + 1;
     };
     try { Object.defineProperty(prototype, "__sharedBrowserFontsPatched", { configurable: true, value: true }); } catch {}
     fontDetectionRecords.push({ prototype, widthDescriptor, heightDescriptor });
@@ -608,8 +709,8 @@
   function patchAppliedFingerprintWindow(targetWindow) {
     const fp = appliedFingerprint;
     if (!fp) return;
-    patchFontPreferenceWindow(targetWindow, fp.fontPreferences || fp.fingerprintJS?.result?.components?.fontPreferences?.value);
-    patchFontDetectionWindow(targetWindow, fp.fonts || fp.fingerprintJS?.result?.components?.fonts?.value, fp.fontMeasurements);
+    patchFontPreferenceWindow(targetWindow, effectiveFontPreferences(fp));
+    patchFontDetectionWindow(targetWindow, effectiveFonts(fp), fp.fontMeasurements);
   }
 
   function installFingerprintIframeHook() {
@@ -743,8 +844,8 @@
     }
     if (fp.touch?.touchStart && !("ontouchstart" in window)) define(window, "window", "ontouchstart", null);
     patchFontPreferences(
-      fp.fontPreferences || fp.fingerprintJS?.result?.components?.fontPreferences?.value,
-      fp.fonts || fp.fingerprintJS?.result?.components?.fonts?.value,
+      effectiveFontPreferences(fp),
+      effectiveFonts(fp),
       fp.fontMeasurements
     );
     patchCanvas(fp.canvas);
