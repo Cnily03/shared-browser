@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, "..");
 const output = path.join(root, "dist");
 const staging = path.join(output, "extension");
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
-const format = process.argv.includes("--crx") ? "crx" : "zip";
+const format = process.argv.includes("--crx") ? "crx" : process.argv.includes("--zip") ? "zip" : "all";
 
 function cleanInsideOutput(target) {
   const resolved = path.resolve(target);
@@ -137,4 +137,9 @@ function buildCrx() {
   console.log(`Signing key: ${key}. Back it up; later versions must use the same key.`);
 }
 
-if (format === "crx") buildCrx(); else buildZip();
+if (format === "crx") buildCrx();
+else if (format === "zip") buildZip();
+else {
+  buildZip();
+  buildCrx();
+}
