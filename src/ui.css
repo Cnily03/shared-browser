@@ -25,7 +25,12 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.2px; }
 .action-cell { min-width: 0; }
 button[data-action], .settings-actions button { width: 100%; padding: 9px 11px; border: 1px solid #3f5f9d; border-radius: 7px; color: white; background: #3f5f9d; cursor: pointer; }
 button[data-action] { display: grid; grid-template-columns: 16px 1fr 16px; align-items: center; gap: 4px; }
-button[data-action] svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.remote-action-icon { display: grid; place-items: center; width: 16px; height: 16px; }
+.remote-action-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.button-spinner { display: none; width: 14px; height: 14px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: test-spin .75s linear infinite; }
+button.is-loading .remote-action-icon > svg { display: none; }
+button.is-loading .button-spinner { display: block; }
+button[data-action].is-loading:disabled { cursor: wait; opacity: 1; }
 button.secondary { color: #3f5f9d; background: #fff; }
 .action-cell small { display: block; margin-top: 6px; color: #8a93a3; font-size: 10px; text-align: left; font-variant-numeric: tabular-nums; }
 .scope-warning { display: flex; align-items: center; gap: 8px; margin-top: 13px; padding: 10px 11px; border: 1px solid #e1aa36; border-radius: 7px; color: #825900; background: #fff8df; font-size: 12px; line-height: 1.4; }
@@ -104,7 +109,7 @@ button:disabled { cursor: wait; opacity: .55; }
 .allowlist-tools button:hover:not(:disabled) { border-color: #8298ba; color: #31568e; background: #f7f9fc; }
 .allowlist-tools button:focus-visible { outline: 2px solid #dce7fa; outline-offset: 2px; }
 .allowlist-tools button:disabled { border-color: #e1e5eb; color: #aeb6c2; background: #f7f8fa; cursor: not-allowed; opacity: 1; }
-.allowlist-tools svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.allowlist-tools button.is-loading:disabled { border-color: #8298ba; color: #496793; background: #f7f9fc; cursor: wait; }
 .settings-card aside { display: flex; gap: 10px; margin: 0 28px 22px; padding: 12px 14px; border: 1px solid #ead9aa; border-radius: 7px; color: #6f5200; background: #fffaf0; font-size: 12px; line-height: 1.5; }
 .settings-card aside svg { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .settings-divider { height: 1px; margin: 0 28px; background: #e3e7ed; }

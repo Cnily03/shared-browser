@@ -1,6 +1,9 @@
 const fields = ["webdavUrl", "username", "password", "fingerprintFile", "cookieDirectory", "allowlistFile", "domainAllowlist", "autoSyncIntervalSeconds"];
 const toast = new ToastManager();
 const testButton = document.querySelector("#test");
+const saveButton = document.querySelector('#form button[type="submit"]');
+const refreshLogsButton = document.querySelector("#refreshLogs");
+const clearLogsButton = document.querySelector("#clearLogs");
 const allowlistFile = document.querySelector("#allowlistFile");
 const allowlistButtons = [document.querySelector("#uploadAllowlist"), document.querySelector("#downloadAllowlist")];
 let allowlistTransferBusy = false;
@@ -35,11 +38,18 @@ function setTestButtonState(state, duration = 0) {
   if (duration) testStateTimer = setTimeout(() => setTestButtonState(""), duration);
 }
 
+function setRemoteButtonLoading(button, loading) {
+  button.classList.toggle("is-loading", loading);
+  if (loading) button.setAttribute("aria-busy", "true");
+  else button.removeAttribute("aria-busy");
+}
+
 async function transferAllowlist(type) {
   if (!allowlistFile.value.trim()) return;
+  const button = document.querySelector(type === "upload" ? "#uploadAllowlist" : "#downloadAllowlist");
   allowlistTransferBusy = true;
+  setRemoteButtonLoading(button, true);
   updateAllowlistButtons();
-  const pending = toast.info(type === "upload" ? "正在上传白名单…" : "正在下载白名单…", { duration: 0 });
   try {
     const request = { type: type === "upload" ? SharedBrowser.MESSAGE_TYPES.uploadAllowlist : SharedBrowser.MESSAGE_TYPES.downloadAllowlist,
       config: currentAllowlistTransferConfig() };
@@ -48,20 +58,19 @@ async function transferAllowlist(type) {
     if (!result?.ok && result?.error === "未知操作") throw new Error("扩展后台版本尚未更新，请重新加载扩展后再试");
     if (!result?.ok) throw new Error(result?.error || "白名单远程操作失败");
     if (type === "download") document.querySelector("#domainAllowlist").value = result.content;
-    pending.close();
     toast.success(result.message);
   } catch (error) {
-    pending.close();
     toast.error(error.message);
   } finally {
     allowlistTransferBusy = false;
+    setRemoteButtonLoading(button, false);
     updateAllowlistButtons();
   }
 }
 
 async function save(event) {
   event?.preventDefault();
-  const pending = toast.info("正在保存设置…", { duration: 0 });
+  saveButton.disabled = true;
   try {
     const values = Object.fromEntries(fields.map((name) => [name, document.querySelector(`#${name}`).value.trim()]));
     const parsed = new URL(values.webdavUrl);
@@ -71,11 +80,11 @@ async function save(event) {
     values.autoSyncIntervalSeconds = Math.max(30, Number(values.autoSyncIntervalSeconds) || 60);
     await chrome.storage.sync.set(values);
     await chrome.runtime.sendMessage({ type: "settingsSaved" });
-    pending.close();
     toast.success("设置已保存");
   } catch (error) {
-    pending.close();
     throw error;
+  } finally {
+    saveButton.disabled = false;
   }
 }
 
@@ -84,15 +93,12 @@ document.querySelector("#form").addEventListener("submit", (event) => {
 });
 testButton.addEventListener("click", async () => {
   setTestButtonState("testing");
-  const pending = toast.info("正在测试 WebDAV 连接…", { duration: 0 });
   try {
     const result = await chrome.runtime.sendMessage({ type: "testWebdav", config: currentWebdavConfig() });
     if (!result?.ok) throw new Error(result?.error || "WebDAV 连接测试失败");
-    pending.close();
     toast.success("连接成功");
     setTestButtonState("success", 3000);
   } catch (error) {
-    pending.close();
     toast.error(error.message);
     setTestButtonState("error", 1000);
   }
@@ -137,14 +143,21 @@ async function loadLogs() {
   }
 }
 
-document.querySelector("#refreshLogs").addEventListener("click", () => loadLogs().catch((error) => toast.error(error.message)));
-document.querySelector("#clearLogs").addEventListener("click", async () => {
+refreshLogsButton.addEventListener("click", async () => {
+  refreshLogsButton.disabled = true;
+  try { await loadLogs(); }
+  catch (error) { toast.error(error.message); }
+  finally { refreshLogsButton.disabled = false; }
+});
+clearLogsButton.addEventListener("click", async () => {
+  clearLogsButton.disabled = true;
   try {
     const result = await chrome.runtime.sendMessage({ type: "clearLogs" });
     if (!result?.ok) throw new Error(result?.error || "活动日志清空失败");
     await loadLogs();
     toast.success("活动日志已清空");
   } catch (error) { toast.error(error.message); }
+  finally { clearLogsButton.disabled = false; }
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.activityLogs) loadLogs().catch((error) => toast.error(error.message));

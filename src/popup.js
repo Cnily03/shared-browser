@@ -5,20 +5,27 @@ document.querySelector("#popupVersion").textContent = `v${chrome.runtime.getMani
 
 function busy(value) { controls.forEach((control) => { control.disabled = value; }); }
 
-async function call(type) {
+function setRemoteButtonLoading(button, loading) {
+  button.classList.toggle("is-loading", loading);
+  if (loading) button.setAttribute("aria-busy", "true");
+  else button.removeAttribute("aria-busy");
+}
+
+async function call(type, button) {
   busy(true);
-  const pending = toast.info("处理中…", { duration: 0 });
+  setRemoteButtonLoading(button, true);
   try {
     const result = await chrome.runtime.sendMessage({ type });
     if (!result?.ok) throw new Error(result?.error || "操作失败");
-    pending.close();
     toast.success(result.message);
     await refresh();
   } catch (error) {
-    pending.close();
     toast.error(error.message);
   }
-  finally { busy(false); }
+  finally {
+    setRemoteButtonLoading(button, false);
+    busy(false);
+  }
 }
 
 async function refresh() {
@@ -51,18 +58,15 @@ function formatTime(value) {
     : { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(date);
 }
 
-document.querySelectorAll("button[data-action]").forEach((button) => button.addEventListener("click", () => call(button.dataset.action)));
+document.querySelectorAll("button[data-action]").forEach((button) => button.addEventListener("click", () => call(button.dataset.action, button)));
 document.querySelectorAll("input[data-feature]").forEach((input) => input.addEventListener("change", async () => {
   busy(true);
-  const pending = toast.info("正在更新…", { duration: 0 });
   try {
     const result = await chrome.runtime.sendMessage({ type: "setFeatureState", feature: input.dataset.feature, key: input.dataset.key, value: input.checked });
     if (!result?.ok) throw new Error(result?.error || "更新失败");
-    pending.close();
     toast.success(result.message);
     await refresh();
   } catch (error) {
-    pending.close();
     input.checked = !input.checked;
     toast.error(error.message);
   }
@@ -80,16 +84,13 @@ document.querySelectorAll("button[data-clear-cache]").forEach((button) => button
     return;
   }
   busy(true);
-  const pending = toast.info("正在清理缓存…", { duration: 0 });
   try {
     const result = await chrome.runtime.sendMessage({ type: "clearCache", feature: button.dataset.clearCache });
     if (!result?.ok) throw new Error(result?.error || "清空失败");
-    pending.close();
     toast.success(result.message);
     disarmCacheButton(button);
     await refresh();
   } catch (error) {
-    pending.close();
     toast.error(error.message);
   }
   finally { busy(false); }
