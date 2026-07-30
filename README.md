@@ -39,6 +39,7 @@ Chrome Manifest V3 扩展，通过 WebDAV 在全局域名白名单内共享浏�
 - 自动上载只更新实际发生变化的 Domain 文件，避免一个域名的 Cookie 变化覆盖其他域名的较新数据。
 - 总开关关闭时，两个手动按钮仍可读取或更新缓存，但不会建立备份，也不会向浏览器写入共享 Cookie。
 - 下载设备不会复用上传设备的 Chrome Cookie Store ID，而是写入本机默认 Cookie Store。每条写入都会检查 Chrome 的返回结果；失败时界面会显示具体域名和 Cookie 名称，不再误报同步成功。
+- Cookie 枚举会按白名单中的每个基础域名调用 Chrome Cookie API，再进行严格白名单过滤和去重。例如 `.bilibili.com` 会主动查询 `bilibili.com` 范围，以包含 `.bilibili.com` 域上的 `SESSDATA` 等 Cookie。下载写入后还会重新读取并校验名称和值。
 
 ## 本地安装
 

@@ -1,6 +1,6 @@
 importScripts("common.js");
 
-const { DEFAULTS, STATE_DEFAULTS, joinUrl, cookieKey, cookieSetDetails, basicAuth, domainAllowed } = SharedBrowser;
+const { DEFAULTS, STATE_DEFAULTS, joinUrl, cookieKey, cookieSetDetails, basicAuth, parseDomainAllowlist, domainAllowed } = SharedBrowser;
 let internalCookieWrites = 0;
 let suppressCookieEventsUntil = 0;
 let cookieUploadTimer;
@@ -213,7 +213,10 @@ async function clearFingerprint(tabId) {
 }
 
 async function allAllowedCookies(allowlist) {
-  return (await chrome.cookies.getAll({})).filter((cookie) => domainAllowed(cookie.domain, allowlist));
+  const rules = parseDomainAllowlist(allowlist);
+  const batches = await Promise.all(rules.map((rule) => chrome.cookies.getAll({ domain: rule.replace(/^\./, "") })));
+  const cookies = batches.flat().filter((cookie) => domainAllowed(cookie.domain, allowlist));
+  return [...new Map(cookies.map((cookie) => [cookieKey(cookie), cookie])).values()];
 }
 
 function comparableCookies(cookies) {
@@ -240,7 +243,7 @@ async function uploadCookies(manual, changedDomains = null) {
     cache.domains[domain] = payload;
   }
   await chrome.storage.local.set({ cachedCookies: cache, cookieLastUploadAt: timestamp });
-  return { ok: true, message: `${manual ? "已上载" : "已自动上载"} ${cookies.length} 个白名单 Cookie` };
+  return { ok: true, message: `${manual ? "已上载" : "已自动上载"} ${cookies.length} 个 Cookie，涉及 ${Object.keys(localGroups).length} 个域名` };
 }
 
 async function downloadCookies(manual) {
@@ -294,6 +297,10 @@ async function replaceAllowedCookies(cookies, allowlist) {
     }
   } finally { internalCookieWrites -= 1; }
   if (failures.length) throw new Error(`有 ${failures.length} 个 Cookie 写入失败：${failures.slice(0, 3).join("；")}`);
+  const written = await allAllowedCookies(allowlist);
+  const writtenMap = new Map(written.map((cookie) => [cookieKey(cookie), cookie.value]));
+  const missing = validCookies.filter((cookie) => writtenMap.get(cookieKey(cookie)) !== cookie.value);
+  if (missing.length) throw new Error(`有 ${missing.length} 个 Cookie 写入后验证失败：${missing.slice(0, 3).map((cookie) => `${cookie.domain} ${cookie.name}`).join("；")}`);
   return applied;
 }
 
@@ -352,7 +359,7 @@ async function updateBackupForAllowlist(oldList, newList) {
   const { cookieEnabled, cookieBackup = [] } = await chrome.storage.local.get(["cookieEnabled", "cookieBackup"]);
   if (!cookieEnabled) return;
   const removedBackup = cookieBackup.filter((cookie) => domainAllowed(cookie.domain, oldList) && !domainAllowed(cookie.domain, newList));
-  const removedCurrent = (await chrome.cookies.getAll({})).filter((cookie) => domainAllowed(cookie.domain, oldList) && !domainAllowed(cookie.domain, newList));
+  const removedCurrent = (await allAllowedCookies(oldList)).filter((cookie) => !domainAllowed(cookie.domain, newList));
   internalCookieWrites += 1;
   suppressCookieEventsUntil = Date.now() + 2000;
   try {
@@ -360,8 +367,8 @@ async function updateBackupForAllowlist(oldList, newList) {
     for (const cookie of removedBackup) await chrome.cookies.set(cookieSetDetails(cookie));
   } finally { internalCookieWrites -= 1; }
   const retained = cookieBackup.filter((cookie) => domainAllowed(cookie.domain, newList));
-  const current = await chrome.cookies.getAll({});
-  const additions = current.filter((cookie) => domainAllowed(cookie.domain, newList) && !domainAllowed(cookie.domain, oldList));
+  const current = await allAllowedCookies(newList);
+  const additions = current.filter((cookie) => !domainAllowed(cookie.domain, oldList));
   const map = new Map(retained.map((cookie) => [cookieKey(cookie), cookie]));
   additions.forEach((cookie) => map.set(cookieKey(cookie), cookie));
   await chrome.storage.local.set({ cookieBackup: [...map.values()] });
