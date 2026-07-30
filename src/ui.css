@@ -82,6 +82,7 @@ button:disabled { cursor: wait; opacity: .55; }
 .webdav-test p { max-width: 150px; margin: 0; font-size: 11px; }
 .settings-card aside { display: flex; gap: 10px; margin: 0 28px 22px; padding: 12px 14px; border: 1px solid #ead9aa; border-radius: 7px; color: #6f5200; background: #fffaf0; font-size: 12px; line-height: 1.5; }
 .settings-card aside svg { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.settings-divider { height: 1px; margin: 0 28px; background: #e3e7ed; }
 .log-title { align-items: center; }
 .log-title > div:nth-child(2) { flex: 1; }
 .log-tools { display: flex; gap: 6px; }
@@ -108,4 +109,4 @@ button:disabled { cursor: wait; opacity: .55; }
 .log-row.log-error { color: #b42318; background: #fff8f7; }
 .log-row.log-error span:last-child { color: #b42318; }
 .log-empty { margin: 0; padding: 24px; color: #929aaa; font-size: 12px; text-align: center; }
-@media (max-width: 620px) { .field-grid { grid-template-columns: 1fr; } .field-wide { grid-column: auto; } .settings-section, .settings-header { padding-left: 20px; padding-right: 20px; } }
+@media (max-width: 620px) { .field-grid { grid-template-columns: 1fr; } .field-wide { grid-column: auto; } .settings-section, .settings-header { padding-left: 20px; padding-right: 20px; } .settings-divider { margin-right: 20px; margin-left: 20px; } }
