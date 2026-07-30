@@ -19,7 +19,18 @@
     "architecture", "bitness", "formFactors", "fullVersionList", "model", "platformVersion", "uaFullVersion", "wow64"
   ];
   const vendorFlavorKeys = ["chrome", "safari", "__crWeb", "__gCrWeb", "yandex", "__yb", "__ybro", "__firefox__", "__edgeTrackingPreventionStatistics"];
+  const fontPreferenceText = "mmMwWLliI0fiflO&1";
+  const fontPreferencePresets = {
+    default: {},
+    apple: { font: "-apple-system-body" },
+    serif: { fontFamily: "serif" },
+    sans: { fontFamily: "sans-serif" },
+    mono: { fontFamily: "monospace" },
+    min: { fontSize: "1px" },
+    system: { fontFamily: "system-ui" }
+  };
   const descriptorRecords = new Map();
+  const fontPreferenceRecords = [];
   const wrappedFingerprintApis = new WeakMap();
   const wrappedFingerprintAgents = new WeakMap();
   let appliedFingerprint = null;
@@ -33,6 +44,7 @@
     dateTimeFormat: Intl.DateTimeFormat,
     dateTimezoneOffset: Date.prototype.getTimezoneOffset,
     matchMedia: window.matchMedia,
+    nodeAppendChild: globalThis.Node?.prototype.appendChild,
     canvasToDataURL: globalThis.HTMLCanvasElement?.prototype.toDataURL,
     webglGetParameter: globalThis.WebGLRenderingContext?.prototype.getParameter,
     webglGetSupportedExtensions: globalThis.WebGLRenderingContext?.prototype.getSupportedExtensions,
@@ -94,6 +106,7 @@
     Intl.DateTimeFormat = original.dateTimeFormat;
     Date.prototype.getTimezoneOffset = original.dateTimezoneOffset;
     if (original.matchMedia) window.matchMedia = original.matchMedia;
+    if (original.nodeAppendChild && globalThis.Node) Node.prototype.appendChild = original.nodeAppendChild;
     if (original.canvasToDataURL && globalThis.HTMLCanvasElement) HTMLCanvasElement.prototype.toDataURL = original.canvasToDataURL;
     if (original.webglGetParameter && globalThis.WebGLRenderingContext) WebGLRenderingContext.prototype.getParameter = original.webglGetParameter;
     if (original.webglGetSupportedExtensions && globalThis.WebGLRenderingContext) WebGLRenderingContext.prototype.getSupportedExtensions = original.webglGetSupportedExtensions;
@@ -104,6 +117,12 @@
     if (original.webgl2GetShaderPrecisionFormat && globalThis.WebGL2RenderingContext) WebGL2RenderingContext.prototype.getShaderPrecisionFormat = original.webgl2GetShaderPrecisionFormat;
     if (original.webgl2GetContextAttributes && globalThis.WebGL2RenderingContext) WebGL2RenderingContext.prototype.getContextAttributes = original.webgl2GetContextAttributes;
     if (original.offlineStartRendering && globalThis.OfflineAudioContext) OfflineAudioContext.prototype.startRendering = original.offlineStartRendering;
+    for (const { prototype, getBoundingClientRect } of fontPreferenceRecords.splice(0)) {
+      try {
+        prototype.getBoundingClientRect = getBoundingClientRect;
+        delete prototype.__sharedBrowserFontPreferencesPatched;
+      } catch {}
+    }
   }
 
   function capturePlugins(plugins) {
@@ -253,6 +272,49 @@
     } catch (error) { return { error: error.message }; }
   }
 
+  async function captureFontPreferences() {
+    if (!document.body) return null;
+    const iframe = document.createElement("iframe");
+    iframe.style.setProperty("display", "block", "important");
+    iframe.style.position = "absolute";
+    iframe.style.top = "0";
+    iframe.style.left = "0";
+    iframe.style.visibility = "hidden";
+    iframe.srcdoc = '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">';
+    try {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Font preference iframe timeout")), 2000);
+        iframe.onload = () => { clearTimeout(timer); resolve(); };
+        iframe.onerror = () => { clearTimeout(timer); reject(new Error("Font preference iframe failed")); };
+        document.body.appendChild(iframe);
+      });
+      const iframeWindow = iframe.contentWindow;
+      const iframeDocument = iframeWindow?.document;
+      if (!iframeWindow || !iframeDocument?.body) return null;
+      const body = iframeDocument.body;
+      body.style.width = "4000px";
+      body.style.webkitTextSizeAdjust = body.style.textSizeAdjust = "none";
+      body.style.zoom = String(1 / iframeWindow.devicePixelRatio);
+      const lines = iframeDocument.createElement("div");
+      lines.textContent = Array.from({ length: 200 }, () => "word").join(" ");
+      body.appendChild(lines);
+      const elements = {};
+      for (const [key, style] of Object.entries(fontPreferencePresets)) {
+        const element = iframeDocument.createElement("span");
+        element.textContent = fontPreferenceText;
+        element.style.whiteSpace = "nowrap";
+        Object.assign(element.style, style);
+        elements[key] = element;
+        body.append(iframeDocument.createElement("br"), element);
+      }
+      return Object.fromEntries(Object.entries(elements).map(([key, element]) => [key, element.getBoundingClientRect().width]));
+    } catch (error) {
+      return { error: error.message };
+    } finally {
+      iframe.remove();
+    }
+  }
+
   function wrapFingerprintAgent(agent) {
     if (!agent || typeof agent !== "object" || typeof agent.get !== "function") return agent;
     if (wrappedFingerprintAgents.has(agent)) return wrappedFingerprintAgents.get(agent);
@@ -335,6 +397,10 @@
       try { highEntropyValues = uaData?.getHighEntropyValues ? await uaData.getHighEntropyValues(uaHighEntropyHints) : null; } catch {}
       const dateOptions = original.dateTimeFormat().resolvedOptions();
       const orientation = screen.orientation ? { type: screen.orientation.type, angle: screen.orientation.angle } : null;
+      const [audio, measuredFontPreferences, fingerprintJS] = await Promise.all([
+        captureAudio(), captureFontPreferences(), captureFingerprintJS()
+      ]);
+      const fingerprintJSFontPreferences = fingerprintJS?.result?.components?.fontPreferences?.value;
       return {
         schemaVersion: 2,
         capturedAt: new Date().toISOString(),
@@ -362,10 +428,11 @@
           touchEvent: (() => { try { document.createEvent("TouchEvent"); return true; } catch { return false; } })()
         },
         vendorFlavors: Object.fromEntries(vendorFlavorKeys.map((key) => [key, key in window])),
+        fontPreferences: fingerprintJSFontPreferences || measuredFontPreferences,
         canvas: captureCanvas(),
         webgl: captureWebgl(),
-        audio: await captureAudio(),
-        fingerprintJS: await captureFingerprintJS()
+        audio,
+        fingerprintJS
       };
     } finally {
       if (previous) apply(previous);
@@ -381,6 +448,50 @@
       platform: snapshot.platform || "",
       getHighEntropyValues: async (hints = []) => Object.fromEntries(hints.filter((hint) => Object.hasOwn(values, hint)).map((hint) => [hint, clone(values[hint])])),
       toJSON() { return { brands: clone(this.brands), mobile: this.mobile, platform: this.platform }; }
+    };
+  }
+
+  function fontPreferencePreset(element) {
+    if (element?.tagName !== "SPAN" || element.textContent !== fontPreferenceText || element.style?.whiteSpace !== "nowrap") return null;
+    const { font, fontFamily, fontSize } = element.style;
+    if (fontSize === "1px") return "min";
+    if (font === "-apple-system-body" || fontFamily.includes("-apple-system")) return "apple";
+    if (fontFamily === "serif") return "serif";
+    if (fontFamily === "sans-serif") return "sans";
+    if (fontFamily === "monospace") return "mono";
+    if (fontFamily === "system-ui") return "system";
+    return !font && !fontFamily && !fontSize ? "default" : null;
+  }
+
+  function patchFontPreferenceWindow(targetWindow, snapshot) {
+    const prototype = targetWindow?.Element?.prototype;
+    if (!prototype || prototype.__sharedBrowserFontPreferencesPatched) return;
+    const originalRect = prototype.getBoundingClientRect;
+    try { Object.defineProperty(prototype, "__sharedBrowserFontPreferencesPatched", { configurable: true, value: true }); } catch {}
+    fontPreferenceRecords.push({ prototype, getBoundingClientRect: originalRect });
+    prototype.getBoundingClientRect = function () {
+      const rect = originalRect.call(this);
+      const preset = fontPreferencePreset(this);
+      const width = preset ? snapshot[preset] : undefined;
+      if (!Number.isFinite(width)) return rect;
+      return new Proxy(rect, {
+        get(target, property) {
+          if (property === "width") return width;
+          const value = Reflect.get(target, property, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        }
+      });
+    };
+  }
+
+  function patchFontPreferences(snapshot) {
+    if (!snapshot || snapshot.error || !original.nodeAppendChild || !globalThis.Node) return;
+    Node.prototype.appendChild = function (child) {
+      const isIframe = child?.tagName === "IFRAME";
+      if (isIframe) child.addEventListener("load", () => patchFontPreferenceWindow(child.contentWindow, snapshot), { capture: true, once: true });
+      const result = original.nodeAppendChild.call(this, child);
+      if (isIframe) patchFontPreferenceWindow(child.contentWindow, snapshot);
+      return result;
     };
   }
 
@@ -490,6 +601,7 @@
       if (fp.storage?.[storageName] === false) define(window, "window", storageName, null);
     }
     if (fp.touch?.touchStart && !("ontouchstart" in window)) define(window, "window", "ontouchstart", null);
+    patchFontPreferences(fp.fontPreferences || fp.fingerprintJS?.result?.components?.fontPreferences?.value);
     patchCanvas(fp.canvas);
     patchWebgl(globalThis.WebGLRenderingContext?.prototype, {
       getParameter: original.webglGetParameter,
