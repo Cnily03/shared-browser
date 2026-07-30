@@ -1,10 +1,10 @@
 importScripts("common.js");
 
 const { DEFAULTS, STATE_DEFAULTS, joinUrl, cookieKey, cookieSetDetails, basicAuth, domainAllowed } = SharedBrowser;
-const COOKIE_REMOTE_FILE = "shared.json";
 let internalCookieWrites = 0;
 let suppressCookieEventsUntil = 0;
 let cookieUploadTimer;
+const pendingCookieDomains = new Set();
 
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.storage.sync.set(await chrome.storage.sync.get(DEFAULTS));
@@ -39,8 +39,13 @@ chrome.cookies.onChanged.addListener(({ cookie }) => {
   if (internalCookieWrites || Date.now() < suppressCookieEventsUntil) return;
   Promise.all([chrome.storage.sync.get(DEFAULTS), chrome.storage.local.get(STATE_DEFAULTS)]).then(([config, state]) => {
     if (!state.cookieEnabled || !state.cookieAuto || !domainAllowed(cookie.domain, config.domainAllowlist)) return;
+    pendingCookieDomains.add(cookie.domain);
     clearTimeout(cookieUploadTimer);
-    cookieUploadTimer = setTimeout(() => uploadCookies(false).catch(() => {}), 800);
+    cookieUploadTimer = setTimeout(() => {
+      const domains = [...pendingCookieDomains];
+      pendingCookieDomains.clear();
+      uploadCookies(false, domains).catch(() => {});
+    }, 800);
   });
 });
 
@@ -75,9 +80,9 @@ async function settings() {
   return value;
 }
 
-async function webdavRequest(method, url, body, allowMissing = false) {
+async function webdavRequest(method, url, body, allowMissing = false, extraHeaders = {}) {
   const config = await settings();
-  const headers = {};
+  const headers = { ...extraHeaders };
   const auth = basicAuth(config.username, config.password);
   if (auth) headers.Authorization = auth;
   if (body !== undefined) headers["Content-Type"] = "application/json; charset=utf-8";
@@ -98,6 +103,45 @@ async function ensureCookieDirectory(config) {
   await webdavRequest("MKCOL", joinUrl(config.webdavUrl, config.cookieDirectory)).catch((error) => {
     if (!/HTTP 405/.test(error.message)) throw error;
   });
+}
+
+async function listRemoteCookieDomains(config) {
+  const directoryUrl = joinUrl(config.webdavUrl, config.cookieDirectory);
+  const response = await webdavRequest("PROPFIND", directoryUrl, undefined, true, { Depth: "1" });
+  if (!response) return [];
+  const xml = await response.text();
+  const domains = new Set();
+  for (const match of xml.matchAll(/<(?:[\w-]+:)?href[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?href>/gi)) {
+    const href = match[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
+    try {
+      const filename = decodeURIComponent(new URL(href, `${directoryUrl}/`).pathname.split("/").filter(Boolean).pop() || "");
+      if (filename.endsWith(".json") && filename !== "shared.json") domains.add(filename.slice(0, -5));
+    } catch {}
+  }
+  return [...domains].filter((domain) => domainAllowed(domain, config.domainAllowlist));
+}
+
+function groupCookiesByDomain(cookies) {
+  const groups = {};
+  for (const cookie of cookies) (groups[cookie.domain] ||= []).push(cookie);
+  return groups;
+}
+
+function normalizeCookieCache(cache) {
+  if (cache?.schemaVersion === 3 && cache.domains) return cache;
+  if (Array.isArray(cache?.cookies)) {
+    const domains = {};
+    for (const [domain, cookies] of Object.entries(groupCookiesByDomain(cache.cookies))) {
+      domains[domain] = { schemaVersion: 3, domain, updatedAt: cache.updatedAt || new Date(0).toISOString(), cookies };
+    }
+    return { schemaVersion: 3, domains };
+  }
+  return { schemaVersion: 3, domains: {} };
+}
+
+function cachedCookieList(cache, allowlist) {
+  return Object.values(normalizeCookieCache(cache).domains).flatMap((payload) => payload.cookies || [])
+    .filter((cookie) => domainAllowed(cookie.domain, allowlist));
 }
 
 async function captureActualFingerprint() {
@@ -179,30 +223,49 @@ function comparableCookies(cookies) {
   })));
 }
 
-async function uploadCookies(manual) {
+async function uploadCookies(manual, changedDomains = null) {
   const config = await settings();
   const cookies = await allAllowedCookies(config.domainAllowlist);
-  const payload = { schemaVersion: 2, updatedAt: new Date().toISOString(), cookies };
   await ensureCookieDirectory(config);
-  await putJson(joinUrl(config.webdavUrl, config.cookieDirectory, COOKIE_REMOTE_FILE), payload);
-  await chrome.storage.local.set({ cachedCookies: payload, cookieLastUploadAt: new Date().toISOString() });
+  const localGroups = groupCookiesByDomain(cookies);
+  const remoteDomains = manual ? await listRemoteCookieDomains(config) : [];
+  const domains = new Set(changedDomains || [...Object.keys(localGroups), ...remoteDomains]);
+  const timestamp = new Date().toISOString();
+  const { cachedCookies } = await chrome.storage.local.get("cachedCookies");
+  const cache = normalizeCookieCache(cachedCookies);
+  for (const domain of domains) {
+    if (!domainAllowed(domain, config.domainAllowlist)) continue;
+    const payload = { schemaVersion: 3, domain, updatedAt: timestamp, cookies: localGroups[domain] || [] };
+    await putJson(joinUrl(config.webdavUrl, config.cookieDirectory, `${domain}.json`), payload);
+    cache.domains[domain] = payload;
+  }
+  await chrome.storage.local.set({ cachedCookies: cache, cookieLastUploadAt: timestamp });
   return { ok: true, message: `${manual ? "已上载" : "已自动上载"} ${cookies.length} 个白名单 Cookie` };
 }
 
 async function downloadCookies(manual) {
   const config = await settings();
-  const remote = await getJson(joinUrl(config.webdavUrl, config.cookieDirectory, COOKIE_REMOTE_FILE), true);
-  if (!remote) return { ok: true, message: "远程暂无 Cookie 缓存" };
-  if (!Array.isArray(remote.cookies)) throw new Error("远程 Cookie 文件格式无效");
-  const payload = { ...remote, cookies: remote.cookies.filter((cookie) => domainAllowed(cookie.domain, config.domainAllowlist)) };
   const { cachedCookies, cookieEnabled } = await chrome.storage.local.get(["cachedCookies", "cookieEnabled"]);
-  if (!manual && cachedCookies?.updatedAt && Date.parse(payload.updatedAt || 0) <= Date.parse(cachedCookies.updatedAt || 0)) {
-    return { ok: true, message: "本地已是最新 Cookie" };
+  const cache = normalizeCookieCache(cachedCookies);
+  const remoteDomains = await listRemoteCookieDomains(config);
+  if (!remoteDomains.length) return { ok: true, message: "远程暂无匹配白名单的 Cookie 缓存" };
+  let adopted = 0;
+  for (const domain of remoteDomains) {
+    const remote = await getJson(joinUrl(config.webdavUrl, config.cookieDirectory, `${domain}.json`), true);
+    if (!remote) continue;
+    if (!Array.isArray(remote.cookies) || remote.domain !== domain) throw new Error(`远程 Cookie 文件 ${domain}.json 格式无效`);
+    const payload = { ...remote, cookies: remote.cookies.filter((cookie) => cookie.domain === domain && domainAllowed(cookie.domain, config.domainAllowlist)) };
+    const local = cache.domains[domain];
+    if (!manual && local?.updatedAt && Date.parse(payload.updatedAt || 0) <= Date.parse(local.updatedAt || 0)) continue;
+    cache.domains[domain] = payload;
+    adopted += 1;
   }
-  await chrome.storage.local.set({ cachedCookies: payload });
+  if (!adopted) return { ok: true, message: "本地已是最新 Cookie" };
   await chrome.storage.local.set({ cookieLastSyncAt: new Date().toISOString() });
-  if (cookieEnabled) await replaceAllowedCookies(payload.cookies, config.domainAllowlist);
-  return { ok: true, message: `已同步 ${payload.cookies.length} 个白名单 Cookie` };
+  await chrome.storage.local.set({ cachedCookies: cache });
+  const cookieList = cachedCookieList(cache, config.domainAllowlist);
+  if (cookieEnabled) await replaceAllowedCookies(cookieList, config.domainAllowlist);
+  return { ok: true, message: `已同步 ${adopted} 个域名，共 ${cookieList.length} 个白名单 Cookie` };
 }
 
 async function replaceAllowedCookies(cookies, allowlist) {
@@ -223,10 +286,18 @@ async function removeCookie(cookie) {
 
 async function syncCookiesBidirectional() {
   const config = await settings();
+  await downloadCookies(false);
   const current = await allAllowedCookies(config.domainAllowlist);
   const { cachedCookies } = await chrome.storage.local.get("cachedCookies");
-  if (cachedCookies && comparableCookies(current) !== comparableCookies(cachedCookies.cookies || [])) return uploadCookies(false);
-  return downloadCookies(false);
+  const cached = cachedCookieList(cachedCookies, config.domainAllowlist);
+  if (comparableCookies(current) !== comparableCookies(cached)) {
+    const currentGroups = groupCookiesByDomain(current);
+    const cachedGroups = groupCookiesByDomain(cached);
+    const changedDomains = [...new Set([...Object.keys(currentGroups), ...Object.keys(cachedGroups)])]
+      .filter((domain) => comparableCookies(currentGroups[domain] || []) !== comparableCookies(cachedGroups[domain] || []));
+    return uploadCookies(false, changedDomains);
+  }
+  return { ok: true, message: "Cookie 已是最新状态" };
 }
 
 async function setFeatureState(feature, key, value) {
@@ -248,7 +319,7 @@ async function setFeatureState(feature, key, value) {
       const backup = await allAllowedCookies(config.domainAllowlist);
       await chrome.storage.local.set({ cookieBackup: backup });
       const { cachedCookies } = await chrome.storage.local.get("cachedCookies");
-      if (cachedCookies) await replaceAllowedCookies(cachedCookies.cookies || [], config.domainAllowlist);
+      if (cachedCookies) await replaceAllowedCookies(cachedCookieList(cachedCookies, config.domainAllowlist), config.domainAllowlist);
       else await downloadCookies(false);
     } else {
       const { cookieBackup } = await chrome.storage.local.get("cookieBackup");
