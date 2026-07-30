@@ -8,7 +8,7 @@
     fingerprintFile: "fingerprint.json",
     cookieDirectory: "cookies",
     domainAllowlist: "",
-    cookieSyncInterval: 1
+    autoSyncIntervalSeconds: 60
   });
 
   const STATE_DEFAULTS = Object.freeze({

@@ -9,9 +9,9 @@ let cookieUploadTimer;
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.storage.sync.set(await chrome.storage.sync.get(DEFAULTS));
   await chrome.storage.local.set(await chrome.storage.local.get(STATE_DEFAULTS));
-  await configureCookieAlarm();
+  await configureAutomaticAlarm();
 });
-chrome.runtime.onStartup.addListener(configureCookieAlarm);
+chrome.runtime.onStartup.addListener(configureAutomaticAlarm);
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   handleMessage(message).then(sendResponse).catch((error) => sendResponse({ ok: false, error: error.message || String(error) }));
@@ -23,7 +23,7 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
     await updateBackupForAllowlist(changes.domainAllowlist.oldValue || "", changes.domainAllowlist.newValue || "");
     await reconcileFingerprintAllowlist(changes.domainAllowlist.oldValue || "", changes.domainAllowlist.newValue || "");
   }
-  if (area === "sync" && changes.cookieSyncInterval) await configureCookieAlarm();
+  if (area === "sync" && changes.autoSyncIntervalSeconds) await configureAutomaticAlarm();
 });
 
 chrome.webNavigation.onCommitted.addListener(async ({ tabId, frameId, url }) => {
@@ -45,14 +45,14 @@ chrome.cookies.onChanged.addListener(({ cookie }) => {
 });
 
 chrome.alarms.onAlarm.addListener(async ({ name }) => {
-  if (name !== "cookie-sync") return;
+  if (name !== "automatic-sync") return;
   const state = await chrome.storage.local.get(STATE_DEFAULTS);
-  if (!state.cookieEnabled || !state.cookieAuto) return;
   const tabs = await chrome.tabs.query({});
   const config = await chrome.storage.sync.get(DEFAULTS);
-  if (tabs.some((tab) => /^https?:/i.test(tab.url || "") && domainAllowed(new URL(tab.url).hostname, config.domainAllowlist))) {
-    await syncCookiesBidirectional().catch(() => {});
-  }
+  const hasAllowedTab = tabs.some((tab) => /^https?:/i.test(tab.url || "") && domainAllowed(new URL(tab.url).hostname, config.domainAllowlist));
+  if (!hasAllowedTab) return;
+  if (state.fingerprintEnabled && state.fingerprintAuto) await downloadFingerprint(false).catch(() => {});
+  if (state.cookieEnabled && state.cookieAuto) await syncCookiesBidirectional().catch(() => {});
 });
 
 async function handleMessage(message) {
@@ -233,7 +233,7 @@ async function setFeatureState(feature, key, value) {
   if (!['fingerprint', 'cookie'].includes(feature) || !['enabled', 'auto'].includes(key)) throw new Error("无效开关");
   const storageKey = `${feature}${key[0].toUpperCase()}${key.slice(1)}`;
   await chrome.storage.local.set({ [storageKey]: value });
-  if (feature === "cookie") await configureCookieAlarm();
+  await configureAutomaticAlarm();
   if (feature === "fingerprint" && key === "enabled") {
     if (!value) await clearFingerprintFromTabs();
     else {
@@ -289,14 +289,17 @@ async function reconcileFingerprintAllowlist(oldList, newList) {
   }));
 }
 
-async function configureCookieAlarm() {
+async function configureAutomaticAlarm() {
   const [config, state] = await Promise.all([
     chrome.storage.sync.get(DEFAULTS),
     chrome.storage.local.get(STATE_DEFAULTS)
   ]);
-  await chrome.alarms.clear("cookie-sync");
-  if (!state.cookieEnabled || !state.cookieAuto) return;
-  await chrome.alarms.create("cookie-sync", { periodInMinutes: Math.max(1, Number(config.cookieSyncInterval) || 1) });
+  await chrome.alarms.clear("automatic-sync");
+  const fingerprintAutomatic = state.fingerprintEnabled && state.fingerprintAuto;
+  const cookieAutomatic = state.cookieEnabled && state.cookieAuto;
+  if (!fingerprintAutomatic && !cookieAutomatic) return;
+  const seconds = Math.max(30, Number(config.autoSyncIntervalSeconds) || 60);
+  await chrome.alarms.create("automatic-sync", { periodInMinutes: seconds / 60 });
 }
 
 async function getStatus() {

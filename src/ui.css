@@ -23,8 +23,9 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.2px; }
 .feature.auto-active .switch-row input:checked + i { background: #20a474; }
 .action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
 .action-cell { min-width: 0; }
-button[data-action], .row button { width: 100%; padding: 9px 11px; border: 1px solid #3f5f9d; border-radius: 7px; color: white; background: #3f5f9d; cursor: pointer; }
-button[data-action] { display: grid; grid-template-columns: 14px 1fr 14px; align-items: center; gap: 3px; }
+button[data-action], .settings-actions button { width: 100%; padding: 9px 11px; border: 1px solid #3f5f9d; border-radius: 7px; color: white; background: #3f5f9d; cursor: pointer; }
+button[data-action] { display: grid; grid-template-columns: 16px 1fr 16px; align-items: center; gap: 4px; }
+button[data-action] svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 button.secondary { color: #3f5f9d; background: #fff; }
 .action-cell small { display: block; margin-top: 6px; color: #8a93a3; font-size: 10px; text-align: center; font-variant-numeric: tabular-nums; }
 .auto-dot { width: 7px; height: 7px; border-radius: 50%; background: #24b47e; opacity: 0; }
@@ -39,14 +40,29 @@ button:disabled { cursor: wait; opacity: .55; }
 .popup footer { display: flex; align-items: center; gap: 5px; padding: 11px 20px; color: #7a8496; background: #f6f8fa; font-size: 11px; }
 .popup footer button { padding: 2px 3px; border: 0; color: #52647f; background: transparent; cursor: pointer; text-decoration: underline; text-decoration-color: #c7ced8; text-underline-offset: 3px; }
 .popup footer button:hover { color: #b42318; text-decoration-color: #e2a6a0; }
-.options { padding: 32px 18px; }
-.card { max-width: 620px; margin: auto; padding: 26px; border: 1px solid #deded9; border-radius: 8px; background: white; }
-.card h1 { margin-bottom: 6px; font-size: 21px; }
-.hint { margin: 0 0 22px; color: #70757a; font-size: 13px; }
-label { display: block; margin: 15px 0; font-size: 14px; font-weight: 600; }
-input, textarea { display: block; width: 100%; margin-top: 7px; padding: 10px; border: 1px solid #c9cbc7; border-radius: 6px; background: white; font-weight: 400; resize: vertical; }
-input:focus, textarea:focus { outline: 2px solid #bfdbfe; border-color: #2563eb; }
-.field-help { display: block; margin-top: 6px; color: #70757a; font-size: 12px; font-weight: 400; }
-.row { display: flex; gap: 9px; margin-top: 22px; }
-.row button.secondary { color: #2563eb; background: white; }
-aside { margin-top: 22px; padding: 12px; border: 1px solid #ead9aa; border-radius: 6px; color: #6f5200; background: #fffaf0; font-size: 13px; }
+.options { padding: 36px 18px 56px; background: #f4f6f9; }
+.settings-card { max-width: 760px; margin: auto; border: 1px solid #dfe4ec; border-radius: 10px; background: #fff; overflow: hidden; }
+.settings-header { display: flex; align-items: center; gap: 13px; padding: 24px 28px; border-bottom: 1px solid #e5e9f0; background: #fafbfc; }
+.settings-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 9px; color: #fff; background: #3f5f9d; font-size: 13px; font-weight: 750; letter-spacing: .5px; }
+.settings-header h1 { margin: 0; font-size: 20px; }
+.settings-header p { margin: 4px 0 0; color: #7a8496; font-size: 12px; }
+.settings-section { padding: 25px 28px; border-bottom: 1px solid #e7eaf0; }
+.section-title { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 19px; }
+.section-title > span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: #3f5f9d; background: #edf2fb; font-size: 10px; font-weight: 750; }
+.section-title h2 { margin: 0; font-size: 15px; }
+.section-title p { margin: 4px 0 0; color: #7a8496; font-size: 12px; }
+.field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.field-wide { grid-column: 1 / -1; }
+.settings-section label { display: block; margin: 11px 0; color: #344056; font-size: 13px; font-weight: 650; }
+.settings-section input, .settings-section textarea { display: block; width: 100%; margin-top: 7px; padding: 10px 11px; border: 1px solid #ccd3de; border-radius: 7px; color: #172033; background: #fff; font-weight: 400; resize: vertical; transition: border-color .15s, background .15s; }
+.settings-section input:hover, .settings-section textarea:hover { border-color: #aab5c5; }
+.settings-section input:focus, .settings-section textarea:focus { outline: 2px solid #dce7fa; border-color: #5577b7; background: #fcfdff; }
+.field-help { display: block; margin-top: 7px; color: #7a8496; font-size: 11px; line-height: 1.55; font-weight: 400; }
+.field-help code { padding: 1px 4px; border-radius: 4px; color: #35568f; background: #eef3fb; }
+.settings-actions { display: flex; align-items: center; gap: 9px; padding: 20px 28px; }
+.settings-actions button { width: auto; min-width: 104px; }
+.settings-actions button.secondary { color: #3f5f9d; background: #fff; }
+.settings-actions #message { flex: 1; min-height: 0; padding: 0 0 0 7px; }
+.settings-card aside { display: flex; gap: 10px; margin: 0 28px 26px; padding: 12px 14px; border: 1px solid #ead9aa; border-radius: 7px; color: #6f5200; background: #fffaf0; font-size: 12px; line-height: 1.5; }
+.settings-card aside strong { white-space: nowrap; }
+@media (max-width: 620px) { .field-grid { grid-template-columns: 1fr; } .field-wide { grid-column: auto; } .settings-section, .settings-header { padding-left: 20px; padding-right: 20px; } }

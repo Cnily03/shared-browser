@@ -7,24 +7,36 @@
   <link rel="stylesheet" href="ui.css">
 </head>
 <body class="options">
-  <main class="card">
-    <h1>WebDAV 设置</h1>
-    <p class="hint">全局白名单同时限制 Cookie 共享和浏览器指纹覆盖。白名单外的页面不会应用任何覆盖。</p>
+  <main class="settings-card">
+    <header class="settings-header">
+      <div class="settings-mark">SB</div>
+      <div><h1>Shared Browser</h1><p>远程共享与作用范围设置</p></div>
+    </header>
     <form id="form">
-      <label>WebDAV 目录地址<input id="webdavUrl" type="url" placeholder="https://dav.example.com/shared-browser" required></label>
-      <label>用户名<input id="username" autocomplete="username"></label>
-      <label>密码<input id="password" type="password" autocomplete="current-password"></label>
-      <label>指纹文件名<input id="fingerprintFile" required></label>
-      <label>Cookie 子目录<input id="cookieDirectory" required></label>
-      <label>Cookie 域名白名单
-        <textarea id="domainAllowlist" rows="7" placeholder=".openai.com&#10;chatgpt.com" required></textarea>
-        <span class="field-help">每行一个域名。<code>.openai.com</code> 匹配该域名及其所有子域名，<code>chatgpt.com</code> 仅匹配该域名；留空时禁止所有 Cookie 同步。</span>
-      </label>
-      <label>Cookie 自动检查间隔（分钟）<input id="cookieSyncInterval" type="number" min="1" step="1" required></label>
-      <div class="row"><button type="submit">保存设置</button><button id="test" type="button" class="secondary">测试连接</button></div>
+      <section class="settings-section">
+        <div class="section-title"><span>01</span><div><h2>WebDAV</h2><p>配置远程缓存的存储位置和访问凭据</p></div></div>
+        <div class="field-grid">
+          <label class="field-wide">WebDAV 目录地址<input id="webdavUrl" type="url" placeholder="https://dav.example.com/shared-browser" required></label>
+          <label>用户名<input id="username" autocomplete="username"></label>
+          <label>密码<input id="password" type="password" autocomplete="current-password"></label>
+          <label>指纹文件名<input id="fingerprintFile" required></label>
+          <label>Cookie 子目录<input id="cookieDirectory" required></label>
+        </div>
+      </section>
+      <section class="settings-section">
+        <div class="section-title"><span>02</span><div><h2>全局作用范围</h2><p>同时限制浏览器指纹覆盖和 Cookie 全端共享</p></div></div>
+        <label>全局域名白名单
+          <textarea id="domainAllowlist" rows="7" placeholder=".openai.com&#10;chatgpt.com" required></textarea>
+          <span class="field-help"><code>.openai.com</code> 匹配该域名及所有子域名；<code>chatgpt.com</code> 仅匹配该域名。白名单外不会覆盖指纹或同步 Cookie。</span>
+        </label>
+      </section>
+      <section class="settings-section">
+        <div class="section-title"><span>03</span><div><h2>自动同步</h2><p>仅在对应总开关和自动选项同时开启时轮询</p></div></div>
+        <label>自动检查间隔（秒）<input id="autoSyncIntervalSeconds" type="number" min="30" step="1" required><span class="field-help">同时用于指纹远程下载和 Cookie 双向检查。受 Chrome 后台定时器限制，最短为 30 秒。</span></label>
+      </section>
+      <div class="settings-actions"><button type="submit">保存设置</button><button id="test" type="button" class="secondary">测试连接</button><p id="message" role="status"></p></div>
     </form>
-    <p id="message" role="status"></p>
-    <aside><strong>隐私提示：</strong>Cookie 可能包含登录凭据。请使用 HTTPS WebDAV、权限受限的专用账号和可信服务器。</aside>
+    <aside><strong>安全建议</strong><span>Cookie 可能包含登录凭据，请使用 HTTPS、权限受限的专用 WebDAV 账号和可信服务器。</span></aside>
   </main>
   <script src="common.js"></script>
   <script src="options.js"></script>
