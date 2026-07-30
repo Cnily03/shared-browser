@@ -1,4 +1,4 @@
-const fields = ["webdavUrl", "username", "password", "fingerprintFile", "cookieDirectory", "domainAllowlist"];
+const fields = ["webdavUrl", "username", "password", "fingerprintFile", "cookieDirectory", "domainAllowlist", "cookieSyncInterval"];
 const message = document.querySelector("#message");
 
 async function load() {
@@ -13,6 +13,7 @@ async function save(event) {
   if (!/^https?:$/.test(parsed.protocol)) throw new Error("WebDAV 地址必须使用 HTTP 或 HTTPS");
   values.webdavUrl = values.webdavUrl.replace(/\/+$/, "");
   values.domainAllowlist = SharedBrowser.parseDomainAllowlist(values.domainAllowlist).join("\n");
+  values.cookieSyncInterval = Math.max(1, Number(values.cookieSyncInterval) || 1);
   await chrome.storage.sync.set(values);
   message.className = "success";
   message.textContent = "设置已保存";

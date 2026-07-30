@@ -9,7 +9,7 @@
 <body class="options">
   <main class="card">
     <h1>WebDAV 设置</h1>
-    <p class="hint">凭据保存在 Chrome 同步存储中。建议为此插件创建权限受限的专用账号。</p>
+    <p class="hint">全局白名单同时限制 Cookie 共享和浏览器指纹覆盖。白名单外的页面不会应用任何覆盖。</p>
     <form id="form">
       <label>WebDAV 目录地址<input id="webdavUrl" type="url" placeholder="https://dav.example.com/shared-browser" required></label>
       <label>用户名<input id="username" autocomplete="username"></label>
@@ -20,10 +20,11 @@
         <textarea id="domainAllowlist" rows="7" placeholder=".openai.com&#10;chatgpt.com" required></textarea>
         <span class="field-help">每行一个域名。<code>.openai.com</code> 匹配该域名及其所有子域名，<code>chatgpt.com</code> 仅匹配该域名；留空时禁止所有 Cookie 同步。</span>
       </label>
+      <label>Cookie 自动检查间隔（分钟）<input id="cookieSyncInterval" type="number" min="1" step="1" required></label>
       <div class="row"><button type="submit">保存设置</button><button id="test" type="button" class="secondary">测试连接</button></div>
     </form>
     <p id="message" role="status"></p>
-    <aside><strong>隐私提示：</strong>Cookie 可能包含登录凭据。插件会在上传、下载时逐条强制执行白名单；WebDAV 服务器仍应使用 HTTPS 且仅由可信人员访问。</aside>
+    <aside><strong>隐私提示：</strong>Cookie 可能包含登录凭据。请使用 HTTPS WebDAV、权限受限的专用账号和可信服务器。</aside>
   </main>
   <script src="common.js"></script>
   <script src="options.js"></script>

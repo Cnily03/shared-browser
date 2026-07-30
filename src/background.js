@@ -1,33 +1,66 @@
 importScripts("common.js");
 
-const { DEFAULTS, joinUrl, cookieFileName, cookieSetDetails, basicAuth, domainAllowed } = SharedBrowser;
+const { DEFAULTS, STATE_DEFAULTS, joinUrl, cookieKey, cookieSetDetails, basicAuth, domainAllowed } = SharedBrowser;
+const COOKIE_REMOTE_FILE = "shared.json";
+let internalCookieWrites = 0;
+let suppressCookieEventsUntil = 0;
+let cookieUploadTimer;
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.storage.sync.get(DEFAULTS).then((values) => chrome.storage.sync.set(values));
+chrome.runtime.onInstalled.addListener(async () => {
+  await chrome.storage.sync.set(await chrome.storage.sync.get(DEFAULTS));
+  await chrome.storage.local.set(await chrome.storage.local.get(STATE_DEFAULTS));
+  await configureCookieAlarm();
 });
+chrome.runtime.onStartup.addListener(configureCookieAlarm);
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  handleMessage(message).then(sendResponse).catch((error) => {
-    sendResponse({ ok: false, error: error.message || String(error) });
-  });
+  handleMessage(message).then(sendResponse).catch((error) => sendResponse({ ok: false, error: error.message || String(error) }));
   return true;
+});
+
+chrome.storage.onChanged.addListener(async (changes, area) => {
+  if (area === "sync" && changes.domainAllowlist) {
+    await updateBackupForAllowlist(changes.domainAllowlist.oldValue || "", changes.domainAllowlist.newValue || "");
+    await reconcileFingerprintAllowlist(changes.domainAllowlist.oldValue || "", changes.domainAllowlist.newValue || "");
+  }
+  if (area === "sync" && changes.cookieSyncInterval) await configureCookieAlarm();
 });
 
 chrome.webNavigation.onCommitted.addListener(async ({ tabId, frameId, url }) => {
   if (frameId !== 0 || !/^https?:/i.test(url)) return;
-  const { activeFingerprint } = await chrome.storage.local.get("activeFingerprint");
-  if (!activeFingerprint) return;
-  await applyFingerprint(tabId, activeFingerprint).catch(() => {});
+  const [config, state] = await Promise.all([chrome.storage.sync.get(DEFAULTS), chrome.storage.local.get(STATE_DEFAULTS)]);
+  if (!domainAllowed(new URL(url).hostname, config.domainAllowlist)) return;
+  if (state.fingerprintEnabled && state.fingerprintAuto) await downloadFingerprint(false).catch(() => {});
+  if (state.fingerprintEnabled) await applyCachedFingerprint(tabId).catch(() => {});
+  if (state.cookieEnabled && state.cookieAuto) await syncCookiesBidirectional().catch(() => {});
+});
+
+chrome.cookies.onChanged.addListener(({ cookie }) => {
+  if (internalCookieWrites || Date.now() < suppressCookieEventsUntil) return;
+  Promise.all([chrome.storage.sync.get(DEFAULTS), chrome.storage.local.get(STATE_DEFAULTS)]).then(([config, state]) => {
+    if (!state.cookieEnabled || !state.cookieAuto || !domainAllowed(cookie.domain, config.domainAllowlist)) return;
+    clearTimeout(cookieUploadTimer);
+    cookieUploadTimer = setTimeout(() => uploadCookies(false).catch(() => {}), 800);
+  });
+});
+
+chrome.alarms.onAlarm.addListener(async ({ name }) => {
+  if (name !== "cookie-sync") return;
+  const tabs = await chrome.tabs.query({});
+  const config = await chrome.storage.sync.get(DEFAULTS);
+  if (tabs.some((tab) => /^https?:/i.test(tab.url || "") && domainAllowed(new URL(tab.url).hostname, config.domainAllowlist))) {
+    await syncCookiesBidirectional().catch(() => {});
+  }
 });
 
 async function handleMessage(message) {
   switch (message?.type) {
     case "getStatus": return getStatus();
-    case "uploadFingerprint": return uploadFingerprint(message.tabId);
-    case "downloadFingerprint": return downloadFingerprint(message.tabId);
-    case "uploadCookies": return uploadCookies(message.tabId);
-    case "downloadCookies": return downloadCookies(message.tabId);
-    case "clearFingerprint": return clearFingerprint(message.tabId);
+    case "setFeatureState": return setFeatureState(message.feature, message.key, Boolean(message.value));
+    case "uploadFingerprint": return uploadFingerprint(true);
+    case "downloadFingerprint": return downloadFingerprint(true);
+    case "uploadCookies": return uploadCookies(true);
+    case "downloadCookies": return downloadCookies(true);
     case "testWebdav": return testWebdav();
     default: throw new Error("未知操作");
   }
@@ -39,132 +72,230 @@ async function settings() {
   return value;
 }
 
-async function webdavRequest(method, url, body) {
+async function webdavRequest(method, url, body, allowMissing = false) {
   const config = await settings();
   const headers = {};
   const auth = basicAuth(config.username, config.password);
   if (auth) headers.Authorization = auth;
   if (body !== undefined) headers["Content-Type"] = "application/json; charset=utf-8";
   const response = await fetch(url, { method, headers, body, cache: "no-store" });
+  if (allowMissing && response.status === 404) return null;
   if (!response.ok) throw new Error(`WebDAV ${method} 失败：HTTP ${response.status}`);
   return response;
 }
 
-async function putJson(url, value) {
-  await webdavRequest("PUT", url, JSON.stringify(value, null, 2));
-}
-
-async function getJson(url) {
-  const response = await webdavRequest("GET", url);
+async function putJson(url, value) { await webdavRequest("PUT", url, JSON.stringify(value, null, 2)); }
+async function getJson(url, allowMissing = false) {
+  const response = await webdavRequest("GET", url, undefined, allowMissing);
+  if (!response) return null;
   try { return await response.json(); } catch { throw new Error("远程文件不是有效 JSON"); }
 }
 
-async function activeTab(tabId) {
-  const tab = tabId ? await chrome.tabs.get(tabId) : (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
-  if (!tab?.id || !/^https?:/i.test(tab.url || "")) throw new Error("请在普通 HTTP/HTTPS 页面上操作");
-  return tab;
-}
-
-async function captureFingerprint(tabId) {
-  const tab = await activeTab(tabId);
-  const [{ result }] = await chrome.scripting.executeScript({
-    target: { tabId: tab.id }, world: "MAIN",
-    func: () => {
-      const canvas = document.createElement("canvas");
-      const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
-      const debug = gl?.getExtension("WEBGL_debug_renderer_info");
-      return {
-        schemaVersion: 1,
-        capturedAt: new Date().toISOString(),
-        userAgent: navigator.userAgent,
-        platform: navigator.platform,
-        languages: Array.from(navigator.languages || [navigator.language]),
-        hardwareConcurrency: navigator.hardwareConcurrency,
-        deviceMemory: navigator.deviceMemory,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        screen: { width: screen.width, height: screen.height, availWidth: screen.availWidth, availHeight: screen.availHeight, colorDepth: screen.colorDepth, pixelDepth: screen.pixelDepth },
-        webgl: debug ? { vendor: gl.getParameter(debug.UNMASKED_VENDOR_WEBGL), renderer: gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) } : null
-      };
-    }
+async function ensureCookieDirectory(config) {
+  await webdavRequest("MKCOL", joinUrl(config.webdavUrl, config.cookieDirectory)).catch((error) => {
+    if (!/HTTP 405/.test(error.message)) throw error;
   });
-  return { tab, fingerprint: result };
 }
 
-async function uploadFingerprint(tabId) {
+async function captureActualFingerprint() {
+  const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+  const candidates = [...tabs, ...(await chrome.tabs.query({}))].filter((tab, index, all) =>
+    tab.id && /^https?:/i.test(tab.url || "") && all.findIndex((item) => item.id === tab.id) === index
+  );
+  for (const tab of candidates) {
+    try {
+      const fingerprint = await chrome.tabs.sendMessage(tab.id, { type: "captureActualFingerprint" });
+      if (fingerprint) return fingerprint;
+    } catch {}
+  }
+  throw new Error("请先打开一个普通 HTTP/HTTPS 页面以读取浏览器实际指纹");
+}
+
+async function uploadFingerprint(manual) {
   const config = await settings();
-  const { fingerprint } = await captureFingerprint(tabId);
-  await putJson(joinUrl(config.webdavUrl, config.fingerprintFile), fingerprint);
-  return { ok: true, message: "当前指纹已上传" };
+  const fingerprint = await captureActualFingerprint();
+  const payload = { schemaVersion: 2, updatedAt: new Date().toISOString(), fingerprint };
+  await putJson(joinUrl(config.webdavUrl, config.fingerprintFile), payload);
+  await chrome.storage.local.set({ cachedFingerprint: payload });
+  const { fingerprintEnabled } = await chrome.storage.local.get(STATE_DEFAULTS);
+  if (fingerprintEnabled) await applyFingerprintToAllowedTabs(fingerprint);
+  return { ok: true, message: manual ? "实际指纹已上载并写入本地缓存" : "实际指纹已自动上载" };
 }
 
-async function downloadFingerprint(tabId) {
+async function downloadFingerprint(manual) {
   const config = await settings();
-  const fingerprint = await getJson(joinUrl(config.webdavUrl, config.fingerprintFile));
-  if (!fingerprint || fingerprint.schemaVersion !== 1) throw new Error("不支持的指纹文件格式");
-  await chrome.storage.local.set({ activeFingerprint: fingerprint });
-  const tab = await activeTab(tabId);
-  await applyFingerprint(tab.id, fingerprint);
-  return { ok: true, message: "远程指纹已启用；刷新页面可获得更完整效果" };
+  const payload = await getJson(joinUrl(config.webdavUrl, config.fingerprintFile), !manual);
+  if (!payload) return { ok: true, message: "远程暂无指纹缓存" };
+  const normalized = payload.schemaVersion === 1 ? { schemaVersion: 2, updatedAt: payload.capturedAt || new Date(0).toISOString(), fingerprint: payload } : payload;
+  if (!normalized.fingerprint) throw new Error("不支持的指纹文件格式");
+  await chrome.storage.local.set({ cachedFingerprint: normalized });
+  const { fingerprintEnabled } = await chrome.storage.local.get(STATE_DEFAULTS);
+  if (fingerprintEnabled) await applyFingerprintToAllowedTabs(normalized.fingerprint);
+  return { ok: true, message: manual ? "远程指纹已同步到本地缓存" : "远程指纹已自动同步" };
 }
 
-async function clearFingerprint(tabId) {
-  await chrome.storage.local.remove("activeFingerprint");
-  const tab = await activeTab(tabId);
-  await chrome.tabs.reload(tab.id);
-  return { ok: true, message: "指纹覆盖已关闭，页面正在刷新" };
+async function applyCachedFingerprint(tabId) {
+  const { cachedFingerprint } = await chrome.storage.local.get("cachedFingerprint");
+  if (cachedFingerprint?.fingerprint) await applyFingerprint(tabId, cachedFingerprint.fingerprint);
 }
 
 async function applyFingerprint(tabId, fingerprint) {
-  await chrome.scripting.executeScript({
-    target: { tabId }, world: "MAIN", injectImmediately: true,
-    func: (fp) => window.postMessage({ source: "shared-browser-extension", type: "APPLY_FINGERPRINT", fingerprint: fp }, "*"),
-    args: [fingerprint]
-  });
+  await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", injectImmediately: true,
+    func: (fp) => window.postMessage({ source: "shared-browser-extension", type: "APPLY_FINGERPRINT", fingerprint: fp }, "*"), args: [fingerprint] });
 }
 
-async function uploadCookies(tabId) {
-  const config = await settings();
-  const tab = await activeTab(tabId);
-  assertAllowedPage(tab.url, config.domainAllowlist);
-  const allCookies = await chrome.cookies.getAll({ url: tab.url });
-  const cookies = allCookies.filter((cookie) => domainAllowed(cookie.domain, config.domainAllowlist));
-  const directoryUrl = joinUrl(config.webdavUrl, config.cookieDirectory);
-  await webdavRequest("MKCOL", directoryUrl).catch((error) => {
-    if (!/HTTP 405/.test(error.message)) throw error;
-  });
-  await putJson(joinUrl(directoryUrl, cookieFileName(tab.url)), { schemaVersion: 1, sourceUrl: tab.url, exportedAt: new Date().toISOString(), cookies });
-  return { ok: true, message: `已上传 ${cookies.length} 个 Cookie` };
+async function applyFingerprintToAllowedTabs(fingerprint) {
+  const config = await chrome.storage.sync.get(DEFAULTS);
+  const tabs = await chrome.tabs.query({});
+  await Promise.allSettled(tabs.filter((tab) => tab.id && /^https?:/i.test(tab.url || "") && domainAllowed(new URL(tab.url).hostname, config.domainAllowlist))
+    .map((tab) => applyFingerprint(tab.id, fingerprint)));
 }
 
-async function downloadCookies(tabId) {
+async function clearFingerprintFromTabs() {
+  const tabs = await chrome.tabs.query({});
+  await Promise.allSettled(tabs.filter((tab) => tab.id && /^https?:/i.test(tab.url || "")).map((tab) => chrome.scripting.executeScript({
+    target: { tabId: tab.id }, world: "MAIN", injectImmediately: true,
+    func: () => window.postMessage({ source: "shared-browser-extension", type: "CLEAR_FINGERPRINT" }, "*")
+  })));
+}
+
+async function clearFingerprint(tabId) {
+  await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", injectImmediately: true,
+    func: () => window.postMessage({ source: "shared-browser-extension", type: "CLEAR_FINGERPRINT" }, "*") });
+}
+
+async function allAllowedCookies(allowlist) {
+  return (await chrome.cookies.getAll({})).filter((cookie) => domainAllowed(cookie.domain, allowlist));
+}
+
+function comparableCookies(cookies) {
+  return JSON.stringify([...cookies].sort((a, b) => cookieKey(a).localeCompare(cookieKey(b))).map((cookie) => ({
+    domain: cookie.domain, path: cookie.path, name: cookie.name, value: cookie.value, secure: cookie.secure,
+    httpOnly: cookie.httpOnly, sameSite: cookie.sameSite, expirationDate: cookie.expirationDate, storeId: cookie.storeId
+  })));
+}
+
+async function uploadCookies(manual) {
   const config = await settings();
-  const tab = await activeTab(tabId);
-  assertAllowedPage(tab.url, config.domainAllowlist);
-  const payload = await getJson(joinUrl(config.webdavUrl, config.cookieDirectory, cookieFileName(tab.url)));
-  if (!Array.isArray(payload.cookies)) throw new Error("远程 Cookie 文件格式无效");
-  let count = 0;
-  let skipped = 0;
-  for (const cookie of payload.cookies) {
-    if (!domainAllowed(cookie.domain, config.domainAllowlist)) {
-      skipped += 1;
-      continue;
-    }
-    await chrome.cookies.set(cookieSetDetails(cookie));
-    count += 1;
+  const cookies = await allAllowedCookies(config.domainAllowlist);
+  const payload = { schemaVersion: 2, updatedAt: new Date().toISOString(), cookies };
+  await ensureCookieDirectory(config);
+  await putJson(joinUrl(config.webdavUrl, config.cookieDirectory, COOKIE_REMOTE_FILE), payload);
+  await chrome.storage.local.set({ cachedCookies: payload });
+  return { ok: true, message: `${manual ? "已上载" : "已自动上载"} ${cookies.length} 个白名单 Cookie` };
+}
+
+async function downloadCookies(manual) {
+  const config = await settings();
+  const remote = await getJson(joinUrl(config.webdavUrl, config.cookieDirectory, COOKIE_REMOTE_FILE), true);
+  if (!remote) return { ok: true, message: "远程暂无 Cookie 缓存" };
+  if (!Array.isArray(remote.cookies)) throw new Error("远程 Cookie 文件格式无效");
+  const payload = { ...remote, cookies: remote.cookies.filter((cookie) => domainAllowed(cookie.domain, config.domainAllowlist)) };
+  const { cachedCookies, cookieEnabled } = await chrome.storage.local.get(["cachedCookies", "cookieEnabled"]);
+  if (!manual && cachedCookies?.updatedAt && Date.parse(payload.updatedAt || 0) <= Date.parse(cachedCookies.updatedAt || 0)) {
+    return { ok: true, message: "本地已是最新 Cookie" };
   }
-  return { ok: true, message: `已设置 ${count} 个 Cookie${skipped ? `，跳过 ${skipped} 个非白名单 Cookie` : ""}；建议刷新页面` };
+  await chrome.storage.local.set({ cachedCookies: payload });
+  if (cookieEnabled) await replaceAllowedCookies(payload.cookies, config.domainAllowlist);
+  return { ok: true, message: `已同步 ${payload.cookies.length} 个白名单 Cookie` };
 }
 
-function assertAllowedPage(urlString, allowlist) {
-  if (!allowlist?.trim()) throw new Error("Cookie 域名白名单为空，请先在设置中添加域名");
-  const hostname = new URL(urlString).hostname;
-  if (!domainAllowed(hostname, allowlist)) throw new Error(`域名 ${hostname} 不在 Cookie 白名单中`);
+async function replaceAllowedCookies(cookies, allowlist) {
+  internalCookieWrites += 1;
+  suppressCookieEventsUntil = Date.now() + 2000;
+  try {
+    const current = await allAllowedCookies(allowlist);
+    for (const cookie of current) await removeCookie(cookie);
+    for (const cookie of cookies) await chrome.cookies.set(cookieSetDetails(cookie));
+  } finally { internalCookieWrites -= 1; }
+}
+
+async function removeCookie(cookie) {
+  const domain = cookie.domain.replace(/^\./, "");
+  const url = `${cookie.secure ? "https" : "http"}://${domain}${cookie.path || "/"}`;
+  await chrome.cookies.remove({ url, name: cookie.name, storeId: cookie.storeId });
+}
+
+async function syncCookiesBidirectional() {
+  const config = await settings();
+  const current = await allAllowedCookies(config.domainAllowlist);
+  const { cachedCookies } = await chrome.storage.local.get("cachedCookies");
+  if (cachedCookies && comparableCookies(current) !== comparableCookies(cachedCookies.cookies || [])) return uploadCookies(false);
+  return downloadCookies(false);
+}
+
+async function setFeatureState(feature, key, value) {
+  if (!['fingerprint', 'cookie'].includes(feature) || !['enabled', 'auto'].includes(key)) throw new Error("无效开关");
+  const storageKey = `${feature}${key[0].toUpperCase()}${key.slice(1)}`;
+  await chrome.storage.local.set({ [storageKey]: value });
+  if (feature === "fingerprint" && key === "enabled") {
+    if (!value) await clearFingerprintFromTabs();
+    else {
+      const { cachedFingerprint } = await chrome.storage.local.get("cachedFingerprint");
+      if (cachedFingerprint?.fingerprint) await applyFingerprintToAllowedTabs(cachedFingerprint.fingerprint);
+      else await downloadFingerprint(false);
+    }
+  }
+  if (feature === "cookie" && key === "enabled") {
+    const config = await settings();
+    if (value) {
+      const backup = await allAllowedCookies(config.domainAllowlist);
+      await chrome.storage.local.set({ cookieBackup: backup });
+      const { cachedCookies } = await chrome.storage.local.get("cachedCookies");
+      if (cachedCookies) await replaceAllowedCookies(cachedCookies.cookies || [], config.domainAllowlist);
+      else await downloadCookies(false);
+    } else {
+      const { cookieBackup } = await chrome.storage.local.get("cookieBackup");
+      await replaceAllowedCookies(cookieBackup || [], config.domainAllowlist);
+    }
+  }
+  return { ok: true, message: "设置已更新" };
+}
+
+async function updateBackupForAllowlist(oldList, newList) {
+  const { cookieEnabled, cookieBackup = [] } = await chrome.storage.local.get(["cookieEnabled", "cookieBackup"]);
+  if (!cookieEnabled) return;
+  const removedBackup = cookieBackup.filter((cookie) => domainAllowed(cookie.domain, oldList) && !domainAllowed(cookie.domain, newList));
+  const removedCurrent = (await chrome.cookies.getAll({})).filter((cookie) => domainAllowed(cookie.domain, oldList) && !domainAllowed(cookie.domain, newList));
+  internalCookieWrites += 1;
+  suppressCookieEventsUntil = Date.now() + 2000;
+  try {
+    for (const cookie of removedCurrent) await removeCookie(cookie);
+    for (const cookie of removedBackup) await chrome.cookies.set(cookieSetDetails(cookie));
+  } finally { internalCookieWrites -= 1; }
+  const retained = cookieBackup.filter((cookie) => domainAllowed(cookie.domain, newList));
+  const current = await chrome.cookies.getAll({});
+  const additions = current.filter((cookie) => domainAllowed(cookie.domain, newList) && !domainAllowed(cookie.domain, oldList));
+  const map = new Map(retained.map((cookie) => [cookieKey(cookie), cookie]));
+  additions.forEach((cookie) => map.set(cookieKey(cookie), cookie));
+  await chrome.storage.local.set({ cookieBackup: [...map.values()] });
+}
+
+async function reconcileFingerprintAllowlist(oldList, newList) {
+  const { fingerprintEnabled, cachedFingerprint } = await chrome.storage.local.get(["fingerprintEnabled", "cachedFingerprint"]);
+  if (!fingerprintEnabled) return;
+  const tabs = await chrome.tabs.query({});
+  await Promise.allSettled(tabs.filter((tab) => tab.id && /^https?:/i.test(tab.url || "")).map((tab) => {
+    const hostname = new URL(tab.url).hostname;
+    if (domainAllowed(hostname, oldList) && !domainAllowed(hostname, newList)) return clearFingerprint(tab.id);
+    if (!domainAllowed(hostname, oldList) && domainAllowed(hostname, newList) && cachedFingerprint?.fingerprint) return applyFingerprint(tab.id, cachedFingerprint.fingerprint);
+    return Promise.resolve();
+  }));
+}
+
+async function configureCookieAlarm() {
+  const config = await chrome.storage.sync.get(DEFAULTS);
+  await chrome.alarms.clear("cookie-sync");
+  await chrome.alarms.create("cookie-sync", { periodInMinutes: Math.max(1, Number(config.cookieSyncInterval) || 1) });
 }
 
 async function getStatus() {
-  const config = await chrome.storage.sync.get(DEFAULTS);
-  const { activeFingerprint } = await chrome.storage.local.get("activeFingerprint");
-  return { ok: true, configured: Boolean(config.webdavUrl), fingerprintActive: Boolean(activeFingerprint) };
+  const [config, state, cache] = await Promise.all([
+    chrome.storage.sync.get(DEFAULTS), chrome.storage.local.get(STATE_DEFAULTS),
+    chrome.storage.local.get(["cachedFingerprint", "cachedCookies"])
+  ]);
+  return { ok: true, configured: Boolean(config.webdavUrl), ...state,
+    fingerprintCached: Boolean(cache.cachedFingerprint), cookieCached: Boolean(cache.cachedCookies) };
 }
 
 async function testWebdav() {

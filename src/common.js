@@ -7,7 +7,15 @@
     password: "",
     fingerprintFile: "fingerprint.json",
     cookieDirectory: "cookies",
-    domainAllowlist: ""
+    domainAllowlist: "",
+    cookieSyncInterval: 1
+  });
+
+  const STATE_DEFAULTS = Object.freeze({
+    fingerprintEnabled: false,
+    fingerprintAuto: false,
+    cookieEnabled: false,
+    cookieAuto: false
   });
 
   function trimSlashes(value) {
@@ -26,6 +34,10 @@
     const url = new URL(urlString);
     const port = url.port ? `_${url.port}` : "";
     return `${url.hostname}${port}.json`;
+  }
+
+  function cookieKey(cookie) {
+    return [cookie.storeId || "0", cookie.domain, cookie.path || "/", cookie.name].join("\t");
   }
 
   function cookieSetDetails(cookie) {
@@ -71,5 +83,5 @@
     return `Basic ${btoa(binary)}`;
   }
 
-  root.SharedBrowser = { DEFAULTS, joinUrl, cookieFileName, cookieSetDetails, basicAuth, parseDomainAllowlist, domainAllowed };
+  root.SharedBrowser = { DEFAULTS, STATE_DEFAULTS, joinUrl, cookieFileName, cookieKey, cookieSetDetails, basicAuth, parseDomainAllowlist, domainAllowed };
 })(typeof self !== "undefined" ? self : globalThis);

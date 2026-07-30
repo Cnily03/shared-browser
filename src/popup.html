@@ -7,21 +7,27 @@
   <link rel="stylesheet" href="ui.css">
 </head>
 <body class="popup">
-  <header><h1>Shared Browser</h1><p id="state">正在读取状态…</p></header>
+  <header><h1>Shared Browser</h1><button id="options" class="link-button">设置</button></header>
   <main>
-    <section>
-      <h2>浏览器指纹</h2>
-      <div class="actions"><button data-action="downloadFingerprint">从远程下载并启用</button><button data-action="uploadFingerprint" class="secondary">上传当前指纹</button></div>
-      <button data-action="clearFingerprint" class="text-button">关闭指纹覆盖</button>
+    <section class="feature">
+      <div class="feature-head">
+        <label class="switch-row"><span>浏览器指纹覆盖</span><input type="checkbox" data-feature="fingerprint" data-key="enabled"><i></i></label>
+        <label class="switch-row compact"><span>自动</span><input type="checkbox" data-feature="fingerprint" data-key="auto"><i></i></label>
+      </div>
+      <p>仅在全局白名单内使用本地指纹缓存</p>
+      <div class="actions"><button data-action="downloadFingerprint">从远程同步</button><button data-action="uploadFingerprint" class="secondary">向远程上载</button></div>
     </section>
-    <section>
-      <h2>当前站点 Cookie</h2>
-      <div class="actions"><button data-action="downloadCookies">从远程下载并设置</button><button data-action="uploadCookies" class="secondary">上传当前页面</button></div>
+    <section class="feature">
+      <div class="feature-head">
+        <label class="switch-row"><span>Cookie 全端共享</span><input type="checkbox" data-feature="cookie" data-key="enabled"><i></i></label>
+        <label class="switch-row compact"><span>自动</span><input type="checkbox" data-feature="cookie" data-key="auto"><i></i></label>
+      </div>
+      <p>同步全局白名单表示的全部 Cookie</p>
+      <div class="actions"><button data-action="downloadCookies">从远程同步</button><button data-action="uploadCookies" class="secondary">向远程上载</button></div>
     </section>
     <p id="message" role="status"></p>
   </main>
-  <footer><button id="options" class="text-button">WebDAV 设置</button></footer>
+  <footer id="state">正在读取状态…</footer>
   <script src="popup.js"></script>
 </body>
 </html>
-

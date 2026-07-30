@@ -1,27 +1,38 @@
-:root { color-scheme: light; font-family: system-ui, "Microsoft YaHei", sans-serif; color: #18212f; background: #f5f7fa; }
+:root { color-scheme: light; font-family: Inter, system-ui, "Microsoft YaHei", sans-serif; color: #202124; background: #f7f7f5; }
 * { box-sizing: border-box; }
 body { margin: 0; }
-.popup { width: 360px; }
-header, main, footer { padding: 16px 18px; }
-header { background: linear-gradient(135deg, #3157d5, #6d45d8); color: white; }
-h1 { margin: 0 0 5px; font-size: 21px; }
-h2 { margin: 0 0 12px; font-size: 15px; }
-p { margin: 0; }
-header p, .hint { opacity: .84; font-size: 12px; }
-section { padding: 15px 0; border-bottom: 1px solid #dfe4ec; }
-.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-button { border: 0; border-radius: 7px; padding: 9px 12px; color: white; background: #3157d5; cursor: pointer; font: inherit; }
-button.secondary { color: #3157d5; background: #e8edff; }
-button.text-button { padding: 8px 0 0; color: #526071; background: transparent; }
+button, input, textarea { font: inherit; }
+.popup { width: 380px; background: #fff; }
+.popup header { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 12px; border-bottom: 1px solid #e8e8e5; }
+h1 { margin: 0; font-size: 17px; font-weight: 650; }
+.link-button { padding: 4px; border: 0; color: #5f6368; background: transparent; cursor: pointer; }
+.popup main { padding: 0 20px; }
+.feature { padding: 18px 0; border-bottom: 1px solid #e8e8e5; }
+.feature-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.feature p { margin: 8px 0 14px; color: #70757a; font-size: 12px; }
+.switch-row { display: inline-flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.switch-row.compact { color: #5f6368; font-size: 12px; font-weight: 500; }
+.switch-row input { position: absolute; opacity: 0; pointer-events: none; }
+.switch-row i { position: relative; width: 34px; height: 19px; border-radius: 20px; background: #c7c9cc; transition: background .15s; }
+.switch-row i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 13px; height: 13px; border-radius: 50%; background: white; transition: transform .15s; }
+.switch-row input:checked + i { background: #2563eb; }
+.switch-row input:checked + i::after { transform: translateX(15px); }
+.switch-row input:disabled + i { opacity: .5; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+button[data-action], .row button { padding: 9px 12px; border: 1px solid #2563eb; border-radius: 6px; color: white; background: #2563eb; cursor: pointer; }
+button.secondary { color: #2563eb; background: white; }
 button:disabled { cursor: wait; opacity: .55; }
-footer { padding-top: 0; }
-#message { min-height: 20px; padding-top: 12px; font-size: 13px; }
-.success { color: #167347; }.error { color: #bd2635; }
-.options { padding: 36px 18px; }
-.card { max-width: 620px; margin: auto; padding: 28px; border: 1px solid #dfe4ec; border-radius: 12px; background: white; box-shadow: 0 8px 30px #23395d14; }
-.card .hint { margin-bottom: 24px; }
+#message { min-height: 38px; margin: 0; padding: 12px 0; font-size: 12px; }
+.success { color: #14733d; }.error { color: #b42318; }
+.popup footer { padding: 11px 20px; color: #70757a; background: #f7f7f5; font-size: 11px; }
+.options { padding: 32px 18px; }
+.card { max-width: 620px; margin: auto; padding: 26px; border: 1px solid #deded9; border-radius: 8px; background: white; }
+.card h1 { margin-bottom: 6px; font-size: 21px; }
+.hint { margin: 0 0 22px; color: #70757a; font-size: 13px; }
 label { display: block; margin: 15px 0; font-size: 14px; font-weight: 600; }
-input, textarea { display: block; width: 100%; margin-top: 7px; padding: 10px; border: 1px solid #cbd3df; border-radius: 7px; font: inherit; font-weight: 400; resize: vertical; }
-.field-help { display: block; margin-top: 6px; color: #647184; font-size: 12px; font-weight: 400; }
-.row { display: flex; gap: 10px; margin-top: 22px; }
-aside { margin-top: 22px; padding: 13px; border-radius: 7px; color: #744d09; background: #fff6df; font-size: 13px; }
+input, textarea { display: block; width: 100%; margin-top: 7px; padding: 10px; border: 1px solid #c9cbc7; border-radius: 6px; background: white; font-weight: 400; resize: vertical; }
+input:focus, textarea:focus { outline: 2px solid #bfdbfe; border-color: #2563eb; }
+.field-help { display: block; margin-top: 6px; color: #70757a; font-size: 12px; font-weight: 400; }
+.row { display: flex; gap: 9px; margin-top: 22px; }
+.row button.secondary { color: #2563eb; background: white; }
+aside { margin-top: 22px; padding: 12px; border: 1px solid #ead9aa; border-radius: 6px; color: #6f5200; background: #fffaf0; font-size: 13px; }

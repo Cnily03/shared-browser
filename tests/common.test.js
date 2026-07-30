@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 require("../src/common.js");
 
-const { joinUrl, cookieFileName, domainAllowed, parseDomainAllowlist, cookieSetDetails } = global.SharedBrowser;
+const { joinUrl, cookieFileName, cookieKey, domainAllowed, parseDomainAllowlist, cookieSetDetails } = global.SharedBrowser;
 
 test("拼接并编码 WebDAV 路径", () => {
   assert.equal(joinUrl("https://dav.test/base/", "cookies", "a b.json"), "https://dav.test/base/cookies/a%20b.json");
@@ -29,4 +29,8 @@ test("下载 Cookie 时只保留可设置字段", () => {
   assert.equal(value.url, "https://example.com/");
   assert.equal(value.domain, ".example.com");
   assert.equal(value.sameSite, "lax");
+});
+
+test("Cookie 标识包含存储区、域名、路径和名称", () => {
+  assert.equal(cookieKey({ storeId: "1", domain: ".example.com", path: "/app", name: "sid" }), "1\t.example.com\t/app\tsid");
 });

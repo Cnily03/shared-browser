@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Shared Browser",
-  "version": "0.1.0",
-  "description": "通过 WebDAV 手动同步浏览器指纹配置和当前站点 Cookie。",
+  "version": "0.2.0",
+  "description": "通过 WebDAV 在域名白名单内共享浏览器指纹配置和 Cookie。",
   "permissions": [
     "storage",
     "cookies",
     "tabs",
     "scripting",
-    "webNavigation"
+    "webNavigation",
+    "alarms"
   ],
   "host_permissions": ["<all_urls>"],
   "background": {
@@ -28,7 +29,7 @@
     },
     {
       "matches": ["<all_urls>"],
-      "js": ["src/fingerprint-bootstrap.js"],
+      "js": ["src/common.js", "src/fingerprint-bootstrap.js"],
       "run_at": "document_start",
       "world": "ISOLATED"
     }
