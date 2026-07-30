@@ -30,7 +30,7 @@ button.secondary { color: #3f5f9d; background: #fff; }
 .action-cell small { display: block; margin-top: 6px; color: #8a93a3; font-size: 10px; text-align: left; font-variant-numeric: tabular-nums; }
 .scope-warning { display: flex; align-items: center; gap: 8px; margin-top: 13px; padding: 10px 11px; border: 1px solid #e1aa36; border-radius: 7px; color: #825900; background: #fff8df; font-size: 12px; line-height: 1.4; }
 .scope-warning[hidden] { display: none; }
-.scope-warning svg { flex: 0 0 auto; width: 17px; height: 17px; fill: #f5c451; stroke: #825900; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.scope-warning svg { flex: 0 0 auto; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .auto-dot { width: 7px; height: 7px; border-radius: 50%; background: #24b47e; opacity: 0; }
 .feature.auto-active button[data-auto-direction] .auto-dot { opacity: 1; animation: online-pulse 1.8s ease-out infinite; }
 .feature.auto-active button[data-auto-direction] { border-color: #33a77b; color: #16825d; background: #f1faf6; font-weight: 400; }
