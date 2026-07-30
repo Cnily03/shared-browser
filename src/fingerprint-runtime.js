@@ -1,90 +1,537 @@
 (function () {
   "use strict";
 
-  const navigatorKeys = ["userAgent", "platform", "language", "languages", "hardwareConcurrency", "deviceMemory"];
-  const screenKeys = ["width", "height", "availWidth", "availHeight", "colorDepth", "pixelDepth"];
-  const originalDescriptors = new Map();
+  const navigatorKeys = [
+    "appCodeName", "appName", "appVersion", "cookieEnabled", "deviceMemory", "doNotTrack",
+    "hardwareConcurrency", "language", "languages", "maxTouchPoints", "oscpu", "pdfViewerEnabled",
+    "platform", "product", "productSub", "userAgent", "vendor", "vendorSub"
+  ];
+  const screenKeys = [
+    "availHeight", "availLeft", "availTop", "availWidth", "colorDepth", "height", "pixelDepth", "width"
+  ];
+  const mediaQueries = [
+    "(color-gamut: rec2020)", "(color-gamut: p3)", "(color-gamut: srgb)",
+    "(dynamic-range: high)", "(forced-colors: active)", "(inverted-colors: inverted)",
+    "(prefers-contrast: more)", "(prefers-contrast: less)", "(prefers-contrast: no-preference)",
+    "(prefers-reduced-motion: reduce)", "(min-monochrome: 0)", "(min-monochrome: 1)"
+  ];
+  const uaHighEntropyHints = [
+    "architecture", "bitness", "formFactors", "fullVersionList", "model", "platformVersion", "uaFullVersion", "wow64"
+  ];
+  const vendorFlavorKeys = ["chrome", "safari", "__crWeb", "__gCrWeb", "yandex", "__yb", "__ybro", "__firefox__", "__edgeTrackingPreventionStatistics"];
+  const descriptorRecords = new Map();
+  const wrappedFingerprintApis = new WeakMap();
+  const wrappedFingerprintAgents = new WeakMap();
+  let appliedFingerprint = null;
+  let actualFingerprintJS;
+  let fingerprintReadyResolved = false;
+  let fingerprintReadyTimer;
+  let resolveFingerprintReady;
+  const fingerprintReady = new Promise((resolve) => { resolveFingerprintReady = resolve; });
+
   const original = {
     dateTimeFormat: Intl.DateTimeFormat,
-    webglGetParameter: WebGLRenderingContext.prototype.getParameter
+    dateTimezoneOffset: Date.prototype.getTimezoneOffset,
+    matchMedia: window.matchMedia,
+    canvasToDataURL: globalThis.HTMLCanvasElement?.prototype.toDataURL,
+    webglGetParameter: globalThis.WebGLRenderingContext?.prototype.getParameter,
+    webglGetSupportedExtensions: globalThis.WebGLRenderingContext?.prototype.getSupportedExtensions,
+    webglGetShaderPrecisionFormat: globalThis.WebGLRenderingContext?.prototype.getShaderPrecisionFormat,
+    webglGetContextAttributes: globalThis.WebGLRenderingContext?.prototype.getContextAttributes,
+    webgl2GetParameter: globalThis.WebGL2RenderingContext?.prototype.getParameter,
+    webgl2GetSupportedExtensions: globalThis.WebGL2RenderingContext?.prototype.getSupportedExtensions,
+    webgl2GetShaderPrecisionFormat: globalThis.WebGL2RenderingContext?.prototype.getShaderPrecisionFormat,
+    webgl2GetContextAttributes: globalThis.WebGL2RenderingContext?.prototype.getContextAttributes,
+    offlineStartRendering: globalThis.OfflineAudioContext?.prototype.startRendering
   };
 
-  function remember(target, key) {
-    const token = `${target === Navigator.prototype ? "navigator" : "screen"}:${key}`;
-    if (!originalDescriptors.has(token)) originalDescriptors.set(token, Object.getOwnPropertyDescriptor(target, key));
+  function serializable(value) {
+    if (value === undefined) return null;
+    if (value === null || ["string", "number", "boolean"].includes(typeof value)) return value;
+    if (ArrayBuffer.isView(value)) return Array.from(value);
+    if (Array.isArray(value)) return value.map(serializable);
+    if (value instanceof Error) return { name: value.name, message: value.message };
+    if (typeof value === "object") {
+      const result = {};
+      for (const [key, nested] of Object.entries(value)) {
+        if (typeof nested !== "function") result[key] = serializable(nested);
+      }
+      return result;
+    }
+    return String(value);
   }
 
-  function define(target, key, value) {
-    if (value === undefined || value === null) return;
-    remember(target, key);
+  function clone(value) {
+    return value == null ? value : JSON.parse(JSON.stringify(serializable(value)));
+  }
+
+  function remember(target, namespace, key) {
+    const token = `${namespace}:${key}`;
+    if (!descriptorRecords.has(token)) descriptorRecords.set(token, { target, key, descriptor: Object.getOwnPropertyDescriptor(target, key) });
+  }
+
+  function define(target, namespace, key, value) {
+    if (!target || value === undefined || value === null) return;
+    remember(target, namespace, key);
     try { Object.defineProperty(target, key, { configurable: true, get: () => value }); } catch {}
   }
 
-  function captureActual() {
-    const read = (target, key, fallback) => originalDescriptors.get(`${target}:${key}`)?.get?.call(target === "navigator" ? navigator : screen) ?? fallback;
-    const canvas = document.createElement("canvas");
-    const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
-    const debug = gl?.getExtension("WEBGL_debug_renderer_info");
-    const originalParameter = original.webglGetParameter;
-    return {
-      schemaVersion: 1,
-      capturedAt: new Date().toISOString(),
-      userAgent: read("navigator", "userAgent", navigator.userAgent),
-      platform: read("navigator", "platform", navigator.platform),
-      languages: Array.from(read("navigator", "languages", navigator.languages || [navigator.language])),
-      hardwareConcurrency: read("navigator", "hardwareConcurrency", navigator.hardwareConcurrency),
-      deviceMemory: read("navigator", "deviceMemory", navigator.deviceMemory),
-      timezone: original.dateTimeFormat().resolvedOptions().timeZone,
-      screen: Object.fromEntries(screenKeys.map((key) => [key, read("screen", key, screen[key])])),
-      webgl: debug ? { vendor: originalParameter.call(gl, debug.UNMASKED_VENDOR_WEBGL), renderer: originalParameter.call(gl, debug.UNMASKED_RENDERER_WEBGL) } : null
-    };
+  function readOriginal(namespace, key, receiver, fallback) {
+    const descriptor = descriptorRecords.get(`${namespace}:${key}`)?.descriptor;
+    try { return descriptor?.get ? descriptor.get.call(receiver) : fallback; } catch { return fallback; }
   }
 
-  function clear() {
-    for (const key of navigatorKeys) restore(Navigator.prototype, "navigator", key);
-    for (const key of screenKeys) restore(Screen.prototype, "screen", key);
+  function restoreDescriptors() {
+    for (const { target, key, descriptor } of descriptorRecords.values()) {
+      try {
+        if (descriptor) Object.defineProperty(target, key, descriptor);
+        else delete target[key];
+      } catch {}
+    }
+  }
+
+  function restoreFunctions() {
     Intl.DateTimeFormat = original.dateTimeFormat;
-    WebGLRenderingContext.prototype.getParameter = original.webglGetParameter;
+    Date.prototype.getTimezoneOffset = original.dateTimezoneOffset;
+    if (original.matchMedia) window.matchMedia = original.matchMedia;
+    if (original.canvasToDataURL && globalThis.HTMLCanvasElement) HTMLCanvasElement.prototype.toDataURL = original.canvasToDataURL;
+    if (original.webglGetParameter && globalThis.WebGLRenderingContext) WebGLRenderingContext.prototype.getParameter = original.webglGetParameter;
+    if (original.webglGetSupportedExtensions && globalThis.WebGLRenderingContext) WebGLRenderingContext.prototype.getSupportedExtensions = original.webglGetSupportedExtensions;
+    if (original.webglGetShaderPrecisionFormat && globalThis.WebGLRenderingContext) WebGLRenderingContext.prototype.getShaderPrecisionFormat = original.webglGetShaderPrecisionFormat;
+    if (original.webglGetContextAttributes && globalThis.WebGLRenderingContext) WebGLRenderingContext.prototype.getContextAttributes = original.webglGetContextAttributes;
+    if (original.webgl2GetParameter && globalThis.WebGL2RenderingContext) WebGL2RenderingContext.prototype.getParameter = original.webgl2GetParameter;
+    if (original.webgl2GetSupportedExtensions && globalThis.WebGL2RenderingContext) WebGL2RenderingContext.prototype.getSupportedExtensions = original.webgl2GetSupportedExtensions;
+    if (original.webgl2GetShaderPrecisionFormat && globalThis.WebGL2RenderingContext) WebGL2RenderingContext.prototype.getShaderPrecisionFormat = original.webgl2GetShaderPrecisionFormat;
+    if (original.webgl2GetContextAttributes && globalThis.WebGL2RenderingContext) WebGL2RenderingContext.prototype.getContextAttributes = original.webgl2GetContextAttributes;
+    if (original.offlineStartRendering && globalThis.OfflineAudioContext) OfflineAudioContext.prototype.startRendering = original.offlineStartRendering;
   }
 
-  function restore(target, type, key) {
-    const descriptor = originalDescriptors.get(`${type}:${key}`);
+  function capturePlugins(plugins) {
     try {
-      if (descriptor) Object.defineProperty(target, key, descriptor);
-      else delete target[key];
+      return Array.from(plugins || [], (plugin) => ({
+        name: plugin.name,
+        description: plugin.description,
+        filename: plugin.filename,
+        mimeTypes: Array.from(plugin || [], (mime) => ({ type: mime.type, suffixes: mime.suffixes, description: mime.description }))
+      }));
+    } catch { return []; }
+  }
+
+  function createPluginArray(entries) {
+    const plugins = entries.map((entry) => {
+      const plugin = (entry.mimeTypes || []).map((mime) => ({ ...mime }));
+      Object.assign(plugin, { name: entry.name, description: entry.description, filename: entry.filename });
+      plugin.item = (index) => plugin[index] || null;
+      plugin.namedItem = (name) => plugin.find((mime) => mime.type === name) || null;
+      return plugin;
+    });
+    plugins.item = (index) => plugins[index] || null;
+    plugins.namedItem = (name) => plugins.find((plugin) => plugin.name === name) || null;
+    plugins.refresh = () => undefined;
+    return plugins;
+  }
+
+  function storageAvailable(name) {
+    try { return Boolean(window[name]); } catch { return false; }
+  }
+
+  function captureCanvas() {
+    try {
+      const windingCanvas = document.createElement("canvas");
+      const windingContext = windingCanvas.getContext("2d");
+      windingContext.rect(0, 0, 10, 10);
+      windingContext.rect(2, 2, 6, 6);
+
+      const textCanvas = document.createElement("canvas");
+      textCanvas.width = 240;
+      textCanvas.height = 60;
+      const textContext = textCanvas.getContext("2d");
+      const text = "Cwm fjordbank glyphs vext quiz, 😃";
+      textContext.textBaseline = "alphabetic";
+      textContext.fillStyle = "#f60";
+      textContext.fillRect(100, 1, 62, 20);
+      textContext.fillStyle = "#069";
+      textContext.font = '11pt "Times New Roman"';
+      textContext.fillText(text, 2, 15);
+      textContext.fillStyle = "rgba(102, 204, 0, 0.2)";
+      textContext.font = "18pt Arial";
+      textContext.fillText(text, 4, 45);
+
+      const geometryCanvas = document.createElement("canvas");
+      geometryCanvas.width = 122;
+      geometryCanvas.height = 110;
+      const geometryContext = geometryCanvas.getContext("2d");
+      geometryContext.globalCompositeOperation = "multiply";
+      for (const [color, x, y] of [["#f2f", 40, 40], ["#2ff", 80, 40], ["#ff2", 60, 80]]) {
+        geometryContext.fillStyle = color;
+        geometryContext.beginPath();
+        geometryContext.arc(x, y, 40, 0, Math.PI * 2, true);
+        geometryContext.closePath();
+        geometryContext.fill();
+      }
+      geometryContext.fillStyle = "#f9c";
+      geometryContext.arc(60, 60, 60, 0, Math.PI * 2, true);
+      geometryContext.arc(60, 60, 20, 0, Math.PI * 2, true);
+      geometryContext.fill("evenodd");
+      return {
+        winding: !windingContext.isPointInPath(5, 5, "evenodd"),
+        text: original.canvasToDataURL.call(textCanvas),
+        geometry: original.canvasToDataURL.call(geometryCanvas)
+      };
+    } catch (error) { return { error: error.message }; }
+  }
+
+  function captureWebgl() {
+    try {
+      const canvas = document.createElement("canvas");
+      const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+      if (!gl || !original.webglGetParameter) return null;
+      const debug = gl.getExtension("WEBGL_debug_renderer_info");
+      const parameterNames = [
+        "ALIASED_LINE_WIDTH_RANGE", "ALIASED_POINT_SIZE_RANGE", "ALPHA_BITS", "BLUE_BITS", "DEPTH_BITS", "GREEN_BITS",
+        "MAX_COMBINED_TEXTURE_IMAGE_UNITS", "MAX_CUBE_MAP_TEXTURE_SIZE", "MAX_FRAGMENT_UNIFORM_VECTORS", "MAX_RENDERBUFFER_SIZE",
+        "MAX_TEXTURE_IMAGE_UNITS", "MAX_TEXTURE_SIZE", "MAX_VARYING_VECTORS", "MAX_VERTEX_ATTRIBS", "MAX_VERTEX_TEXTURE_IMAGE_UNITS",
+        "MAX_VERTEX_UNIFORM_VECTORS", "MAX_VIEWPORT_DIMS", "RED_BITS", "RENDERER", "SHADING_LANGUAGE_VERSION", "STENCIL_BITS", "VENDOR", "VERSION"
+      ];
+      const parameters = {};
+      for (const name of parameterNames) {
+        try { parameters[String(gl[name])] = serializable(original.webglGetParameter.call(gl, gl[name])); } catch {}
+      }
+      if (debug) {
+        parameters[String(debug.UNMASKED_VENDOR_WEBGL)] = original.webglGetParameter.call(gl, debug.UNMASKED_VENDOR_WEBGL);
+        parameters[String(debug.UNMASKED_RENDERER_WEBGL)] = original.webglGetParameter.call(gl, debug.UNMASKED_RENDERER_WEBGL);
+      }
+      const precision = {};
+      for (const shader of [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER]) {
+        for (const type of [gl.LOW_FLOAT, gl.MEDIUM_FLOAT, gl.HIGH_FLOAT, gl.LOW_INT, gl.MEDIUM_INT, gl.HIGH_INT]) {
+          try {
+            const value = gl.getShaderPrecisionFormat(shader, type);
+            precision[`${shader}:${type}`] = { rangeMin: value.rangeMin, rangeMax: value.rangeMax, precision: value.precision };
+          } catch {}
+        }
+      }
+      return {
+        vendor: debug ? original.webglGetParameter.call(gl, debug.UNMASKED_VENDOR_WEBGL) : null,
+        renderer: debug ? original.webglGetParameter.call(gl, debug.UNMASKED_RENDERER_WEBGL) : null,
+        parameters,
+        supportedExtensions: gl.getSupportedExtensions?.() || [],
+        contextAttributes: serializable(gl.getContextAttributes?.()),
+        precision
+      };
+    } catch (error) { return { error: error.message }; }
+  }
+
+  async function captureAudio() {
+    const Audio = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
+    if (!Audio || !original.offlineStartRendering) return null;
+    try {
+      const context = new Audio(1, 5000, 44100);
+      const oscillator = context.createOscillator();
+      oscillator.type = "triangle";
+      oscillator.frequency.value = 10000;
+      const compressor = context.createDynamicsCompressor();
+      for (const [key, value] of Object.entries({ threshold: -50, knee: 40, ratio: 12, attack: 0, release: .25 })) {
+        if (compressor[key]) compressor[key].value = value;
+      }
+      oscillator.connect(compressor);
+      compressor.connect(context.destination);
+      oscillator.start(0);
+      const buffer = await original.offlineStartRendering.call(context);
+      const values = buffer.getChannelData(0);
+      let fingerprint = 0;
+      for (let index = 4500; index < values.length; index += 1) fingerprint += Math.abs(values[index]);
+      const regularContext = globalThis.AudioContext ? new AudioContext() : null;
+      const result = {
+        fingerprint,
+        baseLatency: regularContext?.baseLatency ?? null,
+        outputLatency: regularContext?.outputLatency ?? null,
+        sampleRate: regularContext?.sampleRate ?? 44100,
+        maxChannelCount: regularContext?.destination?.maxChannelCount ?? null
+      };
+      await regularContext?.close?.();
+      return result;
+    } catch (error) { return { error: error.message }; }
+  }
+
+  function wrapFingerprintAgent(agent) {
+    if (!agent || typeof agent !== "object" || typeof agent.get !== "function") return agent;
+    if (wrappedFingerprintAgents.has(agent)) return wrappedFingerprintAgents.get(agent);
+    const wrapped = new Proxy(agent, {
+      get(target, property, receiver) {
+        if (property !== "get") return Reflect.get(target, property, receiver);
+        return async (...args) => {
+          const actual = await Reflect.apply(target.get, target, args);
+          const remote = appliedFingerprint?.fingerprintJS?.result;
+          return remote ? clone(remote) : actual;
+        };
+      }
+    });
+    wrappedFingerprintAgents.set(agent, wrapped);
+    return wrapped;
+  }
+
+  function wrapFingerprintApi(api) {
+    if (!api || (typeof api !== "object" && typeof api !== "function") || typeof api.load !== "function") return api;
+    if (wrappedFingerprintApis.has(api)) return wrappedFingerprintApis.get(api);
+    const wrapped = new Proxy(api, {
+      get(target, property, receiver) {
+        if (property !== "load") return Reflect.get(target, property, receiver);
+        return async (...args) => {
+          await fingerprintReady;
+          return wrapFingerprintAgent(await Reflect.apply(target.load, target, args));
+        };
+      }
+    });
+    wrappedFingerprintApis.set(api, wrapped);
+    return wrapped;
+  }
+
+  function markFingerprintReady() {
+    if (fingerprintReadyResolved) return;
+    fingerprintReadyResolved = true;
+    clearTimeout(fingerprintReadyTimer);
+    resolveFingerprintReady();
+  }
+
+  function installFingerprintJSHook() {
+    const descriptor = Object.getOwnPropertyDescriptor(window, "FingerprintJS");
+    actualFingerprintJS = descriptor?.value;
+    if (descriptor && !descriptor.configurable) return;
+    try {
+      Object.defineProperty(window, "FingerprintJS", {
+        configurable: true,
+        enumerable: descriptor?.enumerable ?? true,
+        get: () => wrapFingerprintApi(actualFingerprintJS),
+        set: (value) => { actualFingerprintJS = value; }
+      });
     } catch {}
   }
 
-  function apply(fp) {
-    if (!fp || typeof fp !== "object") return;
-    define(Navigator.prototype, "userAgent", fp.userAgent);
-    define(Navigator.prototype, "platform", fp.platform);
-    define(Navigator.prototype, "language", fp.languages?.[0]);
-    define(Navigator.prototype, "languages", Object.freeze([...(fp.languages || [])]));
-    define(Navigator.prototype, "hardwareConcurrency", fp.hardwareConcurrency);
-    define(Navigator.prototype, "deviceMemory", fp.deviceMemory);
-    for (const [key, value] of Object.entries(fp.screen || {})) define(Screen.prototype, key, value);
-    if (fp.timezone) {
+  async function captureFingerprintJS() {
+    const api = actualFingerprintJS;
+    if (!api || typeof api.load !== "function") return { available: false, result: null };
+    try {
+      const agent = await Reflect.apply(api.load, api, []);
+      const result = await Reflect.apply(agent.get, agent, [{ extendedResult: true }]);
+      return { available: true, result: clone(result) };
+    } catch (error) {
+      return { available: true, result: null, error: error.message };
+    }
+  }
+
+  async function captureActual() {
+    const previous = appliedFingerprint;
+    if (previous) {
+      appliedFingerprint = null;
+      restoreDescriptors();
+      restoreFunctions();
+    }
+    try {
+      const navigatorSnapshot = {};
+      for (const key of navigatorKeys) navigatorSnapshot[key] = serializable(readOriginal("navigator", key, navigator, navigator[key]));
+      const actualPlugins = readOriginal("navigator", "plugins", navigator, navigator.plugins);
+      const uaData = readOriginal("navigator", "userAgentData", navigator, navigator.userAgentData);
+      let highEntropyValues = null;
+      try { highEntropyValues = uaData?.getHighEntropyValues ? await uaData.getHighEntropyValues(uaHighEntropyHints) : null; } catch {}
+      const dateOptions = original.dateTimeFormat().resolvedOptions();
+      const orientation = screen.orientation ? { type: screen.orientation.type, angle: screen.orientation.angle } : null;
+      return {
+        schemaVersion: 2,
+        capturedAt: new Date().toISOString(),
+        navigator: {
+        ...navigatorSnapshot,
+        plugins: capturePlugins(actualPlugins),
+        userAgentData: uaData ? { brands: clone(uaData.brands), mobile: uaData.mobile, platform: uaData.platform, highEntropyValues: clone(highEntropyValues) } : null
+        },
+        screen: {
+        ...Object.fromEntries(screenKeys.map((key) => [key, serializable(readOriginal("screen", key, screen, screen[key]))])),
+        orientation,
+        devicePixelRatio: readOriginal("window", "devicePixelRatio", window, window.devicePixelRatio)
+        },
+        timezone: { timeZone: dateOptions.timeZone, locale: dateOptions.locale, offset: original.dateTimezoneOffset.call(new Date()) },
+        media: Object.fromEntries(mediaQueries.map((query) => [query, Boolean(original.matchMedia?.call(window, query).matches)])),
+        storage: {
+        sessionStorage: storageAvailable("sessionStorage"),
+        localStorage: storageAvailable("localStorage"),
+        indexedDB: Boolean(window.indexedDB),
+          openDatabase: typeof window.openDatabase === "function"
+        },
+        touch: {
+          maxTouchPoints: navigatorSnapshot.maxTouchPoints || 0,
+          touchStart: "ontouchstart" in window,
+          touchEvent: (() => { try { document.createEvent("TouchEvent"); return true; } catch { return false; } })()
+        },
+        vendorFlavors: Object.fromEntries(vendorFlavorKeys.map((key) => [key, key in window])),
+        canvas: captureCanvas(),
+        webgl: captureWebgl(),
+        audio: await captureAudio(),
+        fingerprintJS: await captureFingerprintJS()
+      };
+    } finally {
+      if (previous) apply(previous);
+    }
+  }
+
+  function createUserAgentData(snapshot) {
+    if (!snapshot) return null;
+    const values = clone(snapshot.highEntropyValues || {});
+    return {
+      brands: clone(snapshot.brands || []),
+      mobile: Boolean(snapshot.mobile),
+      platform: snapshot.platform || "",
+      getHighEntropyValues: async (hints = []) => Object.fromEntries(hints.filter((hint) => Object.hasOwn(values, hint)).map((hint) => [hint, clone(values[hint])])),
+      toJSON() { return { brands: clone(this.brands), mobile: this.mobile, platform: this.platform }; }
+    };
+  }
+
+  function patchWebgl(prototype, originals, snapshot) {
+    if (!prototype || !originals.getParameter || !snapshot) return;
+    prototype.getParameter = function (parameter) {
+      const key = String(parameter);
+      return Object.hasOwn(snapshot.parameters || {}, key) ? clone(snapshot.parameters[key]) : originals.getParameter.call(this, parameter);
+    };
+    if (originals.getSupportedExtensions && snapshot.supportedExtensions) prototype.getSupportedExtensions = () => [...snapshot.supportedExtensions];
+    if (originals.getContextAttributes && snapshot.contextAttributes) prototype.getContextAttributes = () => clone(snapshot.contextAttributes);
+    if (originals.getShaderPrecisionFormat && snapshot.precision) {
+      prototype.getShaderPrecisionFormat = function (shader, type) {
+        const value = snapshot.precision[`${shader}:${type}`];
+        return value ? clone(value) : originals.getShaderPrecisionFormat.call(this, shader, type);
+      };
+    }
+  }
+
+  function patchCanvas(snapshot) {
+    if (!snapshot || !original.canvasToDataURL || !globalThis.HTMLCanvasElement) return;
+    HTMLCanvasElement.prototype.toDataURL = function (...args) {
+      if (this.width === 240 && this.height === 60 && snapshot.text) return snapshot.text;
+      if (this.width === 122 && this.height === 110 && snapshot.geometry) return snapshot.geometry;
+      return original.canvasToDataURL.apply(this, args);
+    };
+  }
+
+  function patchOfflineAudio(target) {
+    if (!original.offlineStartRendering || !globalThis.OfflineAudioContext || !Number.isFinite(target)) return;
+    OfflineAudioContext.prototype.startRendering = function () {
+      return Promise.resolve(original.offlineStartRendering.call(this)).then((buffer) => {
+        if (this.length !== 5000 || this.sampleRate !== 44100 || buffer.numberOfChannels < 1) return buffer;
+        return new Proxy(buffer, {
+          get(source, property, receiver) {
+            if (property !== "getChannelData") return Reflect.get(source, property, receiver);
+            return (channel) => {
+              const values = new Float32Array(source.getChannelData(channel));
+              if (channel !== 0) return values;
+              let current = 0;
+              for (let index = 4500; index < values.length; index += 1) current += Math.abs(values[index]);
+              const scale = current ? target / current : 1;
+              for (let index = 4500; index < values.length; index += 1) values[index] *= scale;
+              return values;
+            };
+          }
+        });
+      });
+    };
+  }
+
+  function normalizeLegacy(fp) {
+    if (fp?.navigator) return fp;
+    return {
+      ...fp,
+      navigator: {
+        userAgent: fp?.userAgent,
+        platform: fp?.platform,
+        language: fp?.languages?.[0],
+        languages: fp?.languages,
+        hardwareConcurrency: fp?.hardwareConcurrency,
+        deviceMemory: fp?.deviceMemory
+      },
+      timezone: typeof fp?.timezone === "string" ? { timeZone: fp.timezone } : fp?.timezone
+    };
+  }
+
+  function apply(value) {
+    if (!value || typeof value !== "object") return;
+    restoreDescriptors();
+    restoreFunctions();
+    const fp = normalizeLegacy(value);
+    appliedFingerprint = fp;
+    for (const key of navigatorKeys) define(Navigator.prototype, "navigator", key, fp.navigator?.[key]);
+    if (fp.navigator?.plugins) {
+      const plugins = createPluginArray(fp.navigator.plugins);
+      define(Navigator.prototype, "navigator", "plugins", plugins);
+      define(Navigator.prototype, "navigator", "mimeTypes", plugins.flatMap((plugin) => [...plugin]));
+    }
+    if (fp.navigator?.userAgentData) define(Navigator.prototype, "navigator", "userAgentData", createUserAgentData(fp.navigator.userAgentData));
+    for (const key of screenKeys) define(Screen.prototype, "screen", key, fp.screen?.[key]);
+    define(window, "window", "devicePixelRatio", fp.screen?.devicePixelRatio);
+    if (fp.screen?.orientation && globalThis.ScreenOrientation) {
+      define(ScreenOrientation.prototype, "orientation", "type", fp.screen.orientation.type);
+      define(ScreenOrientation.prototype, "orientation", "angle", fp.screen.orientation.angle);
+    }
+    if (fp.timezone?.timeZone || fp.timezone?.locale) {
       Intl.DateTimeFormat = function (locales, options) {
-        return new original.dateTimeFormat(locales, { ...options, timeZone: options?.timeZone || fp.timezone });
+        return new original.dateTimeFormat(locales || fp.timezone.locale, { ...options, timeZone: options?.timeZone || fp.timezone.timeZone });
       };
       Intl.DateTimeFormat.prototype = original.dateTimeFormat.prototype;
       Object.setPrototypeOf(Intl.DateTimeFormat, original.dateTimeFormat);
     }
-    if (fp.webgl) {
-      WebGLRenderingContext.prototype.getParameter = function (parameter) {
-        const extension = this.getExtension("WEBGL_debug_renderer_info");
-        if (extension && parameter === extension.UNMASKED_VENDOR_WEBGL) return fp.webgl.vendor;
-        if (extension && parameter === extension.UNMASKED_RENDERER_WEBGL) return fp.webgl.renderer;
-        return original.webglGetParameter.call(this, parameter);
+    if (Number.isFinite(fp.timezone?.offset)) Date.prototype.getTimezoneOffset = () => fp.timezone.offset;
+    if (original.matchMedia && fp.media) {
+      window.matchMedia = function (query) {
+        const result = original.matchMedia.call(window, query);
+        if (!Object.hasOwn(fp.media, query)) return result;
+        return new Proxy(result, { get: (target, property) => {
+          if (property === "matches") return Boolean(fp.media[query]);
+          const nested = Reflect.get(target, property, target);
+          return typeof nested === "function" ? nested.bind(target) : nested;
+        } });
       };
     }
+    for (const storageName of ["sessionStorage", "localStorage", "indexedDB"]) {
+      if (fp.storage?.[storageName] === false) define(window, "window", storageName, null);
+    }
+    if (fp.touch?.touchStart && !("ontouchstart" in window)) define(window, "window", "ontouchstart", null);
+    patchCanvas(fp.canvas);
+    patchWebgl(globalThis.WebGLRenderingContext?.prototype, {
+      getParameter: original.webglGetParameter,
+      getSupportedExtensions: original.webglGetSupportedExtensions,
+      getShaderPrecisionFormat: original.webglGetShaderPrecisionFormat,
+      getContextAttributes: original.webglGetContextAttributes
+    }, fp.webgl);
+    patchWebgl(globalThis.WebGL2RenderingContext?.prototype, {
+      getParameter: original.webgl2GetParameter,
+      getSupportedExtensions: original.webgl2GetSupportedExtensions,
+      getShaderPrecisionFormat: original.webgl2GetShaderPrecisionFormat,
+      getContextAttributes: original.webgl2GetContextAttributes
+    }, fp.webgl);
+    if (fp.audio) {
+      define(globalThis.AudioContext?.prototype, "audio", "baseLatency", fp.audio.baseLatency);
+      define(globalThis.AudioContext?.prototype, "audio", "outputLatency", fp.audio.outputLatency);
+      define(globalThis.BaseAudioContext?.prototype, "audio", "sampleRate", fp.audio.sampleRate);
+      define(globalThis.AudioDestinationNode?.prototype, "audio", "maxChannelCount", fp.audio.maxChannelCount);
+    }
+    patchOfflineAudio(fp.audio?.fingerprint);
   }
+
+  function clear() {
+    appliedFingerprint = null;
+    restoreDescriptors();
+    restoreFunctions();
+  }
+
+  installFingerprintJSHook();
+  fingerprintReadyTimer = setTimeout(markFingerprintReady, 2000);
 
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.data?.source !== "shared-browser-extension") return;
-    if (event.data.type === "APPLY_FINGERPRINT") apply(event.data.fingerprint);
-    if (event.data.type === "CLEAR_FINGERPRINT") clear();
-    if (event.data.type === "CAPTURE_ACTUAL") window.postMessage({ source: "shared-browser-extension", type: "ACTUAL_FINGERPRINT", requestId: event.data.requestId, fingerprint: captureActual() }, "*");
+    if (event.data.type === "APPLY_FINGERPRINT") { apply(event.data.fingerprint); markFingerprintReady(); }
+    if (event.data.type === "CLEAR_FINGERPRINT") { clear(); markFingerprintReady(); }
+    if (event.data.type === "FINGERPRINT_READY") markFingerprintReady();
+    if (event.data.type === "CAPTURE_ACTUAL") {
+      captureActual().then((fingerprint) => window.postMessage({
+        source: "shared-browser-extension", type: "ACTUAL_FINGERPRINT", requestId: event.data.requestId, fingerprint
+      }, "*")).catch((error) => window.postMessage({
+        source: "shared-browser-extension", type: "ACTUAL_FINGERPRINT", requestId: event.data.requestId, fingerprint: null, error: error.message
+      }, "*"));
+    }
   });
 })();

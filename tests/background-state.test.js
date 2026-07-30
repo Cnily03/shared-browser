@@ -115,6 +115,33 @@ test("自动选项已开启时，打开总开关会立即执行一次远程操�
   assert.deepEqual(fingerprintReasons, ["Master switch enabled; automatic option enabled"]);
 });
 
+test("指纹远程格式升级为 schema 3 并兼容旧缓存", () => {
+  const { context } = loadBackground();
+  const legacy = context.normalizeFingerprintPayload({ schemaVersion: 1, capturedAt: "2026-01-01T00:00:00.000Z", userAgent: "legacy" });
+  assert.equal(legacy.schemaVersion, 3);
+  assert.equal(legacy.fingerprint.userAgent, "legacy");
+
+  const current = context.normalizeFingerprintPayload({ schemaVersion: 2, updatedAt: "2026-01-01T00:00:00.000Z", fingerprint: {
+    schemaVersion: 2,
+    fingerprintJS: { result: { components: { canvas: {}, audio: {} } } }
+  } });
+  assert.equal(current.schemaVersion, 3);
+  assert.equal(context.fingerprintComponentCount(current.fingerprint), 2);
+});
+
+test("上传实际指纹时优先选择包含完整 FingerprintJS components 的页面", async () => {
+  const { context } = loadBackground();
+  context.chrome.tabs.query = async (query = {}) => query.active
+    ? [{ id: 1, url: "https://plain.example.com/" }]
+    : [{ id: 1, url: "https://plain.example.com/" }, { id: 2, url: "https://fingerprint.example.com/" }];
+  context.chrome.tabs.sendMessage = async (tabId) => tabId === 1
+    ? { navigator: { userAgent: "fallback" }, fingerprintJS: { available: false, result: null } }
+    : { navigator: { userAgent: "complete" }, fingerprintJS: { result: { components: { canvas: {} } } } };
+
+  const fingerprint = await context.captureActualFingerprint();
+  assert.equal(fingerprint.navigator.userAgent, "complete");
+});
+
 test("白名单文件可通过当前 WebDAV 表单配置上传和下载", async () => {
   const requests = [];
   const fetchImpl = async (url, options) => {

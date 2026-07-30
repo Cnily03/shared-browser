@@ -231,25 +231,41 @@ async function captureActualFingerprint() {
   const candidates = [...tabs, ...(await chrome.tabs.query({}))].filter((tab, index, all) =>
     tab.id && /^https?:/i.test(tab.url || "") && all.findIndex((item) => item.id === tab.id) === index
   );
-  for (const tab of candidates) {
-    try {
-      const fingerprint = await chrome.tabs.sendMessage(tab.id, { type: "captureActualFingerprint" });
-      if (fingerprint) return fingerprint;
-    } catch {}
-  }
+  const results = await Promise.allSettled(candidates.map((tab) => chrome.tabs.sendMessage(tab.id, { type: "captureActualFingerprint" })));
+  const fingerprints = results.filter((result) => result.status === "fulfilled" && result.value).map((result) => result.value);
+  const complete = fingerprints.find((fingerprint) => fingerprint.fingerprintJS?.result?.components);
+  if (complete || fingerprints[0]) return complete || fingerprints[0];
   throw new Error("请先打开一个普通 HTTP/HTTPS 页面以读取浏览器实际指纹");
+}
+
+function normalizeFingerprintPayload(payload) {
+  if (!payload || typeof payload !== "object") throw new Error("不支持的指纹文件格式");
+  if (payload.schemaVersion >= 2 && payload.fingerprint) return { ...payload, schemaVersion: 3 };
+  if (payload.schemaVersion === 1 || payload.userAgent || payload.navigator) {
+    return { schemaVersion: 3, updatedAt: payload.capturedAt || new Date(0).toISOString(), fingerprint: payload };
+  }
+  throw new Error("不支持的指纹文件格式");
+}
+
+function fingerprintComponentCount(fingerprint) {
+  const components = fingerprint?.fingerprintJS?.result?.components;
+  return components && typeof components === "object" ? Object.keys(components).length : 0;
 }
 
 async function uploadFingerprint(manual, reason = manual ? "Popup upload button" : "Automatic trigger") {
   const config = await settings();
   const fingerprint = await captureActualFingerprint();
-  const payload = { schemaVersion: 2, updatedAt: new Date().toISOString(), fingerprint };
+  const payload = { schemaVersion: 3, updatedAt: new Date().toISOString(), fingerprint };
   await putJson(joinUrl(config.webdavUrl, config.fingerprintFile), payload);
   await chrome.storage.local.set({ cachedFingerprint: payload, fingerprintLastUploadAt: new Date().toISOString() });
   const { fingerprintEnabled } = await chrome.storage.local.get(STATE_DEFAULTS);
   if (fingerprintEnabled) await applyFingerprintToAllowedTabs(fingerprint);
-  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: fingerprintEnabled ? "Fingerprint Upload & Apply" : "Fingerprint Upload", reason, detail: fingerprintEnabled ? "Actual fingerprint -> remote, cache, and allowed pages" : "Actual fingerprint -> remote and local cache" });
-  return { ok: true, message: manual ? "实际指纹已上载并写入本地缓存" : "实际指纹已自动上载" };
+  const componentCount = fingerprintComponentCount(fingerprint);
+  const componentDetail = componentCount ? `; FingerprintJS components: ${componentCount}` : "; FingerprintJS global API not detected";
+  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: fingerprintEnabled ? "Fingerprint Upload & Apply" : "Fingerprint Upload", reason, detail: `${fingerprintEnabled ? "Actual fingerprint -> remote, cache, and allowed pages" : "Actual fingerprint -> remote and local cache"}${componentDetail}` });
+  return { ok: true, message: manual
+    ? componentCount ? `实际指纹已上载，包含 ${componentCount} 个 FingerprintJS 组件` : "实际指纹已上载；当前页面未检测到 FingerprintJS 全局组件"
+    : "实际指纹已自动上载" };
 }
 
 async function downloadFingerprint(manual, reason = manual ? "Popup Fetch button" : "Automatic trigger") {
@@ -259,8 +275,7 @@ async function downloadFingerprint(manual, reason = manual ? "Popup Fetch button
     await ActivityLogger.warn({ mode: manual ? "MANUAL" : "AUTO", action: "Fingerprint Fetch", reason, detail: "No remote cache" });
     return { ok: true, message: "远程暂无指纹缓存" };
   }
-  const normalized = payload.schemaVersion === 1 ? { schemaVersion: 2, updatedAt: payload.capturedAt || new Date(0).toISOString(), fingerprint: payload } : payload;
-  if (!normalized.fingerprint) throw new Error("不支持的指纹文件格式");
+  const normalized = normalizeFingerprintPayload(payload);
   await chrome.storage.local.set({ cachedFingerprint: normalized });
   await chrome.storage.local.set({ fingerprintLastSyncAt: new Date().toISOString() });
   const { fingerprintEnabled } = await chrome.storage.local.get(STATE_DEFAULTS);
