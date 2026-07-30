@@ -279,9 +279,9 @@ async function replaceAllowedCookies(cookies, allowlist) {
   suppressCookieEventsUntil = Date.now() + 2000;
   let applied = 0;
   const failures = [];
+  const validCookies = cookies.filter((cookie) => !cookie.expirationDate || cookie.expirationDate > Date.now() / 1000);
   try {
     const current = await allAllowedCookies(allowlist);
-    const validCookies = cookies.filter((cookie) => !cookie.expirationDate || cookie.expirationDate > Date.now() / 1000);
     const targetKeys = new Set(validCookies.map(cookieKey));
     for (const cookie of validCookies) {
       try {
