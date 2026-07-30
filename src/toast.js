@@ -5,6 +5,7 @@
     constructor(options = {}) {
       this.document = options.document || root.document;
       this.maxVisible = options.maxVisible || 4;
+      this.exitDuration = options.exitDuration ?? 220;
       this.durations = { info: 2600, success: 3000, error: 4200, ...options.durations };
       this.items = [];
       this.container = this.document.createElement("div");
@@ -20,7 +21,7 @@
 
     show(message, type = "info", options = {}) {
       const normalizedType = ["info", "success", "error"].includes(type) ? type : "info";
-      while (this.items.length >= this.maxVisible) this.dismiss(this.items[0], true);
+      while (this.items.length >= this.maxVisible) this.dismiss(this.items[0]);
       const element = this.document.createElement("div");
       element.className = `toast toast-${normalizedType}`;
       element.setAttribute("role", normalizedType === "error" ? "alert" : "status");
@@ -57,8 +58,17 @@
         element.remove();
         return;
       }
-      element.classList.add("toast-leaving");
-      setTimeout(() => element.remove(), 160);
+      const height = element.getBoundingClientRect?.().height || element.offsetHeight || element.scrollHeight || 0;
+      element.style.height = `${height}px`;
+      element.style.overflow = "hidden";
+      // Commit the current rendered height before switching to zero. Without
+      // this layout read, browsers may batch both writes and skip the collapse.
+      element.getBoundingClientRect?.();
+      const nextFrame = root.requestAnimationFrame || ((callback) => setTimeout(callback, 0));
+      nextFrame(() => {
+        element.classList.add("toast-leaving");
+        element.toastExitTimer = setTimeout(() => element.remove(), this.exitDuration);
+      });
     }
 
     clear() {

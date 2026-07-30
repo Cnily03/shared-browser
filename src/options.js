@@ -48,10 +48,10 @@ async function transferAllowlist(type) {
     if (!result?.ok && result?.error === "未知操作") throw new Error("扩展后台版本尚未更新，请重新加载扩展后再试");
     if (!result?.ok) throw new Error(result?.error || "白名单远程操作失败");
     if (type === "download") document.querySelector("#domainAllowlist").value = result.content;
-    pending.close(true);
+    pending.close();
     toast.success(result.message);
   } catch (error) {
-    pending.close(true);
+    pending.close();
     toast.error(error.message);
   } finally {
     allowlistTransferBusy = false;
@@ -71,10 +71,10 @@ async function save(event) {
     values.autoSyncIntervalSeconds = Math.max(30, Number(values.autoSyncIntervalSeconds) || 60);
     await chrome.storage.sync.set(values);
     await chrome.runtime.sendMessage({ type: "settingsSaved" });
-    pending.close(true);
+    pending.close();
     toast.success("设置已保存");
   } catch (error) {
-    pending.close(true);
+    pending.close();
     throw error;
   }
 }
@@ -88,11 +88,11 @@ testButton.addEventListener("click", async () => {
   try {
     const result = await chrome.runtime.sendMessage({ type: "testWebdav", config: currentWebdavConfig() });
     if (!result?.ok) throw new Error(result?.error || "WebDAV 连接测试失败");
-    pending.close(true);
+    pending.close();
     toast.success("连接成功");
     setTestButtonState("success", 3000);
   } catch (error) {
-    pending.close(true);
+    pending.close();
     toast.error(error.message);
     setTestButtonState("error", 1000);
   }

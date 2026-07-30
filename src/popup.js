@@ -11,11 +11,11 @@ async function call(type) {
   try {
     const result = await chrome.runtime.sendMessage({ type });
     if (!result?.ok) throw new Error(result?.error || "操作失败");
-    pending.close(true);
+    pending.close();
     toast.success(result.message);
     await refresh();
   } catch (error) {
-    pending.close(true);
+    pending.close();
     toast.error(error.message);
   }
   finally { busy(false); }
@@ -58,11 +58,11 @@ document.querySelectorAll("input[data-feature]").forEach((input) => input.addEve
   try {
     const result = await chrome.runtime.sendMessage({ type: "setFeatureState", feature: input.dataset.feature, key: input.dataset.key, value: input.checked });
     if (!result?.ok) throw new Error(result?.error || "更新失败");
-    pending.close(true);
+    pending.close();
     toast.success(result.message);
     await refresh();
   } catch (error) {
-    pending.close(true);
+    pending.close();
     input.checked = !input.checked;
     toast.error(error.message);
   }
@@ -84,12 +84,12 @@ document.querySelectorAll("button[data-clear-cache]").forEach((button) => button
   try {
     const result = await chrome.runtime.sendMessage({ type: "clearCache", feature: button.dataset.clearCache });
     if (!result?.ok) throw new Error(result?.error || "清空失败");
-    pending.close(true);
+    pending.close();
     toast.success(result.message);
     disarmCacheButton(button);
     await refresh();
   } catch (error) {
-    pending.close(true);
+    pending.close();
     toast.error(error.message);
   }
   finally { busy(false); }
