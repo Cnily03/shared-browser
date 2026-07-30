@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Shared Browser 设置</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body class="options">
+  <main class="card">
+    <h1>WebDAV 设置</h1>
+    <p class="hint">凭据保存在 Chrome 同步存储中。建议为此插件创建权限受限的专用账号。</p>
+    <form id="form">
+      <label>WebDAV 目录地址<input id="webdavUrl" type="url" placeholder="https://dav.example.com/shared-browser" required></label>
+      <label>用户名<input id="username" autocomplete="username"></label>
+      <label>密码<input id="password" type="password" autocomplete="current-password"></label>
+      <label>指纹文件名<input id="fingerprintFile" required></label>
+      <label>Cookie 子目录<input id="cookieDirectory" required></label>
+      <label>Cookie 域名白名单
+        <textarea id="domainAllowlist" rows="7" placeholder="*.openai.com&#10;chatgpt.com" required></textarea>
+        <span class="field-help">每行一个域名。<code>*.openai.com</code> 仅匹配其子域名，<code>openai.com</code> 仅匹配该域名；留空时禁止所有 Cookie 同步。</span>
+      </label>
+      <div class="row"><button type="submit">保存设置</button><button id="test" type="button" class="secondary">测试连接</button></div>
+    </form>
+    <p id="message" role="status"></p>
+    <aside><strong>隐私提示：</strong>Cookie 可能包含登录凭据。插件会在上传、下载时逐条强制执行白名单；WebDAV 服务器仍应使用 HTTPS 且仅由可信人员访问。</aside>
+  </main>
+  <script src="common.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

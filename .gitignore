@@ -1,0 +1,6 @@
+dist/
+*.pem
+*.crx
+*.zip
+.DS_Store
+

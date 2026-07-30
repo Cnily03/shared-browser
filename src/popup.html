@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Shared Browser</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body class="popup">
+  <header><h1>Shared Browser</h1><p id="state">正在读取状态…</p></header>
+  <main>
+    <section>
+      <h2>浏览器指纹</h2>
+      <div class="actions"><button data-action="downloadFingerprint">从远程下载并启用</button><button data-action="uploadFingerprint" class="secondary">上传当前指纹</button></div>
+      <button data-action="clearFingerprint" class="text-button">关闭指纹覆盖</button>
+    </section>
+    <section>
+      <h2>当前站点 Cookie</h2>
+      <div class="actions"><button data-action="downloadCookies">从远程下载并设置</button><button data-action="uploadCookies" class="secondary">上传当前页面</button></div>
+    </section>
+    <p id="message" role="status"></p>
+  </main>
+  <footer><button id="options" class="text-button">WebDAV 设置</button></footer>
+  <script src="popup.js"></script>
+</body>
+</html>
+
