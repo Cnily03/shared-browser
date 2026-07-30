@@ -1,5 +1,6 @@
 const fields = ["webdavUrl", "username", "password", "fingerprintFile", "cookieDirectory", "domainAllowlist", "autoSyncIntervalSeconds"];
 const message = document.querySelector("#message");
+document.querySelector("#optionsVersion").textContent = `v${chrome.runtime.getManifest().version}`;
 
 async function load() {
   const values = await chrome.storage.sync.get(SharedBrowser.DEFAULTS);

@@ -1,6 +1,7 @@
 const state = document.querySelector("#state");
 const message = document.querySelector("#message");
 const controls = [...document.querySelectorAll("button[data-action], button[data-clear-cache], input[data-feature]")];
+document.querySelector("#popupVersion").textContent = `v${chrome.runtime.getManifest().version}`;
 
 function busy(value) { controls.forEach((control) => { control.disabled = value; }); }
 function show(text, type = "success") { message.className = type; message.textContent = text; }

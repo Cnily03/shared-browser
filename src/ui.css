@@ -38,12 +38,16 @@ button.secondary { color: #3f5f9d; background: #fff; }
 button:disabled { cursor: wait; opacity: .55; }
 #message { min-height: 38px; margin: 0; padding: 12px 0; font-size: 12px; }
 .success { color: #14733d; }.error { color: #b42318; }
-.popup footer { display: flex; align-items: center; gap: 5px; padding: 11px 20px; color: #7a8496; background: #f6f8fa; font-size: 11px; }
+.popup footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 20px; color: #7a8496; background: #f6f8fa; font-size: 11px; }
+.popup footer > div { display: flex; align-items: center; gap: 5px; }
 .popup footer button { padding: 2px 3px; border: 0; color: #52647f; background: transparent; cursor: pointer; text-decoration: underline; text-decoration-color: #c7ced8; text-underline-offset: 3px; }
 .popup footer button:hover { color: #b42318; text-decoration-color: #e2a6a0; }
+.version-label { color: #929aaa; font-size: 10px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .options { padding: 36px 18px 56px; background: #f4f6f9; }
 .settings-card { max-width: 760px; margin: auto; border: 1px solid #dfe4ec; border-radius: 10px; background: #fff; overflow: hidden; }
 .settings-header { display: flex; align-items: center; gap: 13px; padding: 24px 28px; border-bottom: 1px solid #e5e9f0; background: #fafbfc; }
+.settings-heading { display: flex; flex: 1; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.settings-heading .version-label { margin-top: 3px; padding: 3px 7px; border: 1px solid #dce1e9; border-radius: 5px; background: #fff; }
 .settings-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 9px; color: #fff; background: #3f5f9d; font-size: 13px; font-weight: 750; letter-spacing: .5px; }
 .settings-header h1 { margin: 0; font-size: 20px; }
 .settings-header p { margin: 4px 0 0; color: #7a8496; font-size: 12px; }
