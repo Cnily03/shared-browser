@@ -63,6 +63,7 @@ async function handleMessage(message) {
     case "downloadFingerprint": return downloadFingerprint(true);
     case "uploadCookies": return uploadCookies(true);
     case "downloadCookies": return downloadCookies(true);
+    case "clearCache": return clearCache(message.feature);
     case "testWebdav": return testWebdav();
     default: throw new Error("未知操作");
   }
@@ -118,7 +119,7 @@ async function uploadFingerprint(manual) {
   const fingerprint = await captureActualFingerprint();
   const payload = { schemaVersion: 2, updatedAt: new Date().toISOString(), fingerprint };
   await putJson(joinUrl(config.webdavUrl, config.fingerprintFile), payload);
-  await chrome.storage.local.set({ cachedFingerprint: payload });
+  await chrome.storage.local.set({ cachedFingerprint: payload, fingerprintLastUploadAt: new Date().toISOString() });
   const { fingerprintEnabled } = await chrome.storage.local.get(STATE_DEFAULTS);
   if (fingerprintEnabled) await applyFingerprintToAllowedTabs(fingerprint);
   return { ok: true, message: manual ? "实际指纹已上载并写入本地缓存" : "实际指纹已自动上载" };
@@ -131,6 +132,7 @@ async function downloadFingerprint(manual) {
   const normalized = payload.schemaVersion === 1 ? { schemaVersion: 2, updatedAt: payload.capturedAt || new Date(0).toISOString(), fingerprint: payload } : payload;
   if (!normalized.fingerprint) throw new Error("不支持的指纹文件格式");
   await chrome.storage.local.set({ cachedFingerprint: normalized });
+  await chrome.storage.local.set({ fingerprintLastSyncAt: new Date().toISOString() });
   const { fingerprintEnabled } = await chrome.storage.local.get(STATE_DEFAULTS);
   if (fingerprintEnabled) await applyFingerprintToAllowedTabs(normalized.fingerprint);
   return { ok: true, message: manual ? "远程指纹已同步到本地缓存" : "远程指纹已自动同步" };
@@ -183,7 +185,7 @@ async function uploadCookies(manual) {
   const payload = { schemaVersion: 2, updatedAt: new Date().toISOString(), cookies };
   await ensureCookieDirectory(config);
   await putJson(joinUrl(config.webdavUrl, config.cookieDirectory, COOKIE_REMOTE_FILE), payload);
-  await chrome.storage.local.set({ cachedCookies: payload });
+  await chrome.storage.local.set({ cachedCookies: payload, cookieLastUploadAt: new Date().toISOString() });
   return { ok: true, message: `${manual ? "已上载" : "已自动上载"} ${cookies.length} 个白名单 Cookie` };
 }
 
@@ -198,6 +200,7 @@ async function downloadCookies(manual) {
     return { ok: true, message: "本地已是最新 Cookie" };
   }
   await chrome.storage.local.set({ cachedCookies: payload });
+  await chrome.storage.local.set({ cookieLastSyncAt: new Date().toISOString() });
   if (cookieEnabled) await replaceAllowedCookies(payload.cookies, config.domainAllowlist);
   return { ok: true, message: `已同步 ${payload.cookies.length} 个白名单 Cookie` };
 }
@@ -299,10 +302,26 @@ async function configureCookieAlarm() {
 async function getStatus() {
   const [config, state, cache] = await Promise.all([
     chrome.storage.sync.get(DEFAULTS), chrome.storage.local.get(STATE_DEFAULTS),
-    chrome.storage.local.get(["cachedFingerprint", "cachedCookies"])
+    chrome.storage.local.get(["cachedFingerprint", "cachedCookies", "fingerprintLastSyncAt", "fingerprintLastUploadAt", "cookieLastSyncAt", "cookieLastUploadAt"])
   ]);
   return { ok: true, configured: Boolean(config.webdavUrl), ...state,
-    fingerprintCached: Boolean(cache.cachedFingerprint), cookieCached: Boolean(cache.cachedCookies) };
+    fingerprintCached: Boolean(cache.cachedFingerprint), cookieCached: Boolean(cache.cachedCookies),
+    fingerprintLastSyncAt: cache.fingerprintLastSyncAt || null,
+    fingerprintLastUploadAt: cache.fingerprintLastUploadAt || null,
+    cookieLastSyncAt: cache.cookieLastSyncAt || null,
+    cookieLastUploadAt: cache.cookieLastUploadAt || null };
+}
+
+async function clearCache(feature) {
+  if (feature === "fingerprint") {
+    await chrome.storage.local.remove(["cachedFingerprint", "fingerprintLastSyncAt", "fingerprintLastUploadAt"]);
+    return { ok: true, message: "指纹缓存已清空；当前已打开页面不会立即变更" };
+  }
+  if (feature === "cookie") {
+    await chrome.storage.local.remove(["cachedCookies", "cookieLastSyncAt", "cookieLastUploadAt"]);
+    return { ok: true, message: "Cookie 共享缓存已清空；当前浏览器 Cookie 未被改动" };
+  }
+  throw new Error("未知缓存类型");
 }
 
 async function testWebdav() {

@@ -1,6 +1,6 @@
 const state = document.querySelector("#state");
 const message = document.querySelector("#message");
-const controls = [...document.querySelectorAll("button[data-action], input[data-feature]")];
+const controls = [...document.querySelectorAll("button[data-action], button[data-clear-cache], input[data-feature]")];
 
 function busy(value) { controls.forEach((control) => { control.disabled = value; }); }
 function show(text, type = "success") { message.className = type; message.textContent = text; }
@@ -22,9 +22,27 @@ async function refresh() {
     const key = `${input.dataset.feature}${input.dataset.key[0].toUpperCase()}${input.dataset.key.slice(1)}`;
     input.checked = Boolean(result[key]);
   }
-  state.textContent = result.configured
-    ? `本地缓存：指纹${result.fingerprintCached ? "已就绪" : "为空"} · Cookie ${result.cookieCached ? "已就绪" : "为空"}`
-    : "WebDAV 尚未配置";
+  for (const feature of ["fingerprint", "cookie"]) {
+    const active = Boolean(result[`${feature}Enabled`] && result[`${feature}Auto`]);
+    document.querySelector(`[data-section="${feature}"]`).classList.toggle("auto-active", active);
+  }
+  document.querySelector("#fingerprintCache").textContent = result.fingerprintCached ? "已就绪" : "为空";
+  document.querySelector("#cookieCache").textContent = result.cookieCached ? "已就绪" : "为空";
+  document.querySelectorAll("[data-time]").forEach((element) => {
+    const verb = element.dataset.time.includes("Upload") ? "上次上载" : "上次同步";
+    element.textContent = `${verb} ${formatTime(result[element.dataset.time])}`;
+  });
+  state.textContent = result.configured ? "WebDAV 已配置" : "WebDAV 尚未配置";
+}
+
+function formatTime(value) {
+  if (!value) return "从未";
+  const date = new Date(value);
+  const today = new Date();
+  const sameDay = date.toDateString() === today.toDateString();
+  return new Intl.DateTimeFormat("zh-CN", sameDay
+    ? { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }
+    : { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(date);
 }
 
 document.querySelectorAll("button[data-action]").forEach((button) => button.addEventListener("click", () => call(button.dataset.action)));
@@ -36,6 +54,17 @@ document.querySelectorAll("input[data-feature]").forEach((input) => input.addEve
     show(result.message);
     await refresh();
   } catch (error) { input.checked = !input.checked; show(error.message, "error"); }
+  finally { busy(false); }
+}));
+document.querySelectorAll("button[data-clear-cache]").forEach((button) => button.addEventListener("click", async () => {
+  if (!confirm(`确定清空${button.dataset.clearCache === "fingerprint" ? "指纹" : "Cookie"}本地缓存？`)) return;
+  busy(true);
+  try {
+    const result = await chrome.runtime.sendMessage({ type: "clearCache", feature: button.dataset.clearCache });
+    if (!result?.ok) throw new Error(result?.error || "清空失败");
+    show(result.message);
+    await refresh();
+  } catch (error) { show(error.message, "error"); }
   finally { busy(false); }
 }));
 document.querySelector("#options").addEventListener("click", () => chrome.runtime.openOptionsPage());
