@@ -173,3 +173,22 @@ test("全局白名单规则会枚举全部 Cookie 后按顺序排除", async () 
   assert.deepEqual(cookies.map((cookie) => cookie.name).sort(), ["ip", "session"]);
   assert.deepEqual(cookieQueries, [{ storeId: "0" }]);
 });
+
+test("白名单 WebDAV 消息兼容新旧类型并使用英文 Operation 短语", async () => {
+  const fetchImpl = async () => ({ ok: true, status: 200, async text() { return ".example.com\n"; } });
+  const { context } = loadBackground({}, fetchImpl);
+  const config = { webdavUrl: "https://dav.example.com/root", allowlistFile: "allowlist.txt" };
+
+  for (const type of ["uploadAllowlist", "uploadAllowlistFile"]) {
+    const result = await context.handleMessage({ type, config, content: ".example.com\n" });
+    assert.equal(result.ok, true);
+  }
+  for (const type of ["downloadAllowlist", "downloadAllowlistFile"]) {
+    const result = await context.handleMessage({ type, config });
+    assert.equal(result.ok, true);
+    assert.equal(result.content, ".example.com\n");
+  }
+  assert.equal(context.messageOperation("uploadAllowlist"), "Allowlist Upload");
+  assert.equal(context.messageOperation("downloadAllowlist"), "Allowlist Fetch");
+  assert.equal(context.messageOperation("unexpectedCookieAction"), "Unexpected Cookie Action");
+});

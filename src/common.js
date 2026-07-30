@@ -19,6 +19,11 @@
     cookieAuto: false
   });
 
+  const MESSAGE_TYPES = Object.freeze({
+    uploadAllowlist: "uploadAllowlistFile",
+    downloadAllowlist: "downloadAllowlistFile"
+  });
+
   function trimSlashes(value) {
     return String(value || "").replace(/^\/+|\/+$/g, "");
   }
@@ -91,5 +96,5 @@
     return `Basic ${btoa(binary)}`;
   }
 
-  root.SharedBrowser = { DEFAULTS, STATE_DEFAULTS, joinUrl, cookieFileName, cookieKey, cookieSetDetails, basicAuth, parseDomainAllowlist, domainAllowed };
+  root.SharedBrowser = { DEFAULTS, STATE_DEFAULTS, MESSAGE_TYPES, joinUrl, cookieFileName, cookieKey, cookieSetDetails, basicAuth, parseDomainAllowlist, domainAllowed };
 })(typeof self !== "undefined" ? self : globalThis);

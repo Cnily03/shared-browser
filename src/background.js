@@ -1,6 +1,6 @@
 importScripts("common.js");
 
-const { DEFAULTS, STATE_DEFAULTS, joinUrl, cookieKey, cookieSetDetails, basicAuth, parseDomainAllowlist, domainAllowed } = SharedBrowser;
+const { DEFAULTS, STATE_DEFAULTS, MESSAGE_TYPES, joinUrl, cookieKey, cookieSetDetails, basicAuth, parseDomainAllowlist, domainAllowed } = SharedBrowser;
 let internalCookieWrites = 0;
 let suppressCookieEventsUntil = 0;
 let cookieUploadTimer;
@@ -104,8 +104,10 @@ async function handleMessage(message) {
     case "downloadFingerprint": return downloadFingerprint(true);
     case "uploadCookies": return uploadCookies(true);
     case "downloadCookies": return downloadCookies(true);
-    case "uploadAllowlistFile": return uploadAllowlistFile(message.config, message.content);
-    case "downloadAllowlistFile": return downloadAllowlistFile(message.config);
+    case "uploadAllowlist":
+    case MESSAGE_TYPES.uploadAllowlist: return uploadAllowlistFile(message.config, message.content);
+    case "downloadAllowlist":
+    case MESSAGE_TYPES.downloadAllowlist: return downloadAllowlistFile(message.config);
     case "clearCache": return clearCache(message.feature);
     case "getLogs": return getLogs();
     case "clearLogs": return clearLogs();
@@ -668,10 +670,14 @@ function errorLogDetail(error) {
 }
 
 function messageOperation(type) {
-  return ({ uploadFingerprint: "Fingerprint Upload", downloadFingerprint: "Fingerprint Fetch", uploadCookies: "Cookie Upload",
-    downloadCookies: "Cookie Fetch", uploadAllowlistFile: "Allowlist Upload", downloadAllowlistFile: "Allowlist Fetch",
+  const operation = ({ uploadFingerprint: "Fingerprint Upload", downloadFingerprint: "Fingerprint Fetch", uploadCookies: "Cookie Upload",
+    downloadCookies: "Cookie Fetch", uploadAllowlist: "Allowlist Upload", uploadAllowlistFile: "Allowlist Upload",
+    downloadAllowlist: "Allowlist Fetch", downloadAllowlistFile: "Allowlist Fetch",
     setFeatureState: "Update feature state", clearCache: "Clear cache",
-    testWebdav: "WebDAV test", settingsSaved: "Save settings", clearLogs: "Clear logs", getLogs: "Read logs" })[type] || type || "Unknown operation";
+    testWebdav: "WebDAV test", settingsSaved: "Save settings", clearLogs: "Clear logs", getLogs: "Read logs" })[type];
+  if (operation) return operation;
+  const phrase = String(type || "Unknown operation").replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim();
+  return phrase ? phrase[0].toUpperCase() + phrase.slice(1) : "Unknown operation";
 }
 
 async function getLogs() {

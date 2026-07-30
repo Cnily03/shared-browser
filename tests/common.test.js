@@ -6,6 +6,8 @@ const { joinUrl, cookieFileName, cookieKey, domainAllowed, parseDomainAllowlist,
 
 test("白名单远程文件具有默认路径", () => {
   assert.equal(global.SharedBrowser.DEFAULTS.allowlistFile, "allowlist.txt");
+  assert.equal(global.SharedBrowser.MESSAGE_TYPES.uploadAllowlist, "uploadAllowlistFile");
+  assert.equal(global.SharedBrowser.MESSAGE_TYPES.downloadAllowlist, "downloadAllowlistFile");
 });
 
 test("拼接并编码 WebDAV 路径", () => {

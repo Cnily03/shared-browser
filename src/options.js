@@ -41,9 +41,11 @@ async function transferAllowlist(type) {
   updateAllowlistButtons();
   const pending = toast.info(type === "upload" ? "正在上传白名单…" : "正在下载白名单…", { duration: 0 });
   try {
-    const request = { type: type === "upload" ? "uploadAllowlistFile" : "downloadAllowlistFile", config: currentAllowlistTransferConfig() };
+    const request = { type: type === "upload" ? SharedBrowser.MESSAGE_TYPES.uploadAllowlist : SharedBrowser.MESSAGE_TYPES.downloadAllowlist,
+      config: currentAllowlistTransferConfig() };
     if (type === "upload") request.content = document.querySelector("#domainAllowlist").value;
     const result = await chrome.runtime.sendMessage(request);
+    if (!result?.ok && result?.error === "未知操作") throw new Error("扩展后台版本尚未更新，请重新加载扩展后再试");
     if (!result?.ok) throw new Error(result?.error || "白名单远程操作失败");
     if (type === "download") document.querySelector("#domainAllowlist").value = result.content;
     pending.close(true);
