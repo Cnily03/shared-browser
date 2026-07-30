@@ -1,5 +1,6 @@
 const fields = ["webdavUrl", "username", "password", "fingerprintFile", "cookieDirectory", "domainAllowlist", "autoSyncIntervalSeconds"];
 const message = document.querySelector("#message");
+const testMessage = document.querySelector("#testMessage");
 document.querySelector("#optionsVersion").textContent = `v${chrome.runtime.getManifest().version}`;
 
 async function load() {
@@ -27,12 +28,13 @@ document.querySelector("#form").addEventListener("submit", (event) => {
 document.querySelector("#test").addEventListener("click", async () => {
   try {
     await save();
-    message.textContent = "正在连接…";
+    testMessage.className = "";
+    testMessage.textContent = "Connecting…";
     const result = await chrome.runtime.sendMessage({ type: "testWebdav" });
     if (!result.ok) throw new Error(result.error);
-    message.className = "success";
-    message.textContent = result.message;
-  } catch (error) { message.className = "error"; message.textContent = error.message; }
+    testMessage.className = "success";
+    testMessage.textContent = "Connection successful";
+  } catch (error) { testMessage.className = "error"; testMessage.textContent = error.message; }
 });
 
 async function loadLogs() {

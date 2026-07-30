@@ -68,7 +68,10 @@ button:disabled { cursor: wait; opacity: .55; }
 .settings-actions button { width: auto; min-width: 104px; }
 .settings-actions button.secondary { color: #3f5f9d; background: #fff; }
 .settings-actions #message { flex: 1; min-height: 0; padding: 0 0 0 7px; }
-.settings-card aside { display: flex; gap: 10px; margin: 0 28px 26px; padding: 12px 14px; border: 1px solid #ead9aa; border-radius: 7px; color: #6f5200; background: #fffaf0; font-size: 12px; line-height: 1.5; }
+.webdav-test { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.webdav-test button { width: auto; padding: 7px 11px; border: 1px solid #3f5f9d; border-radius: 6px; color: #3f5f9d; background: #fff; cursor: pointer; }
+.webdav-test p { margin: 0; font-size: 12px; }
+.settings-card aside { display: flex; gap: 10px; margin: 0 28px 22px; padding: 12px 14px; border: 1px solid #ead9aa; border-radius: 7px; color: #6f5200; background: #fffaf0; font-size: 12px; line-height: 1.5; }
 .settings-card aside strong { white-space: nowrap; }
 .log-title { align-items: center; }
 .log-title > div:nth-child(2) { flex: 1; }

@@ -8,41 +8,42 @@ Chrome Manifest V3 扩展，通过 WebDAV 在全局域名白名单内共享浏�
 
 - `.openai.com` 匹配 `openai.com` 及其所有子域名。
 - `chatgpt.com` 只匹配该精确域名。
-- 白名单外不应用指纹覆盖，也不会读取、写入或上载 Cookie。
+- 白名单外不会 Apply 指纹，也不会 Fetch、Apply 或 Upload Cookie。
 
 扩展在本地保留指纹和 Cookie 缓存。关闭功能开关不会删除缓存，再次开启时会继续使用缓存。
-弹窗会分别显示最近一次成功同步和上载的时间。底部的“指纹已就绪”和“Cookie 已就绪”可点击清空对应缓存；清空缓存不会立即改动当前页面或浏览器 Cookie。
+弹窗会分别显示最近一次成功 Fetch 和 Upload 的时间。底部的“指纹已就绪”和“Cookie 已就绪”可点击清空对应缓存；清空缓存不会立即改动当前页面或浏览器 Cookie。
 
 设置页包含本次浏览器启动期间的英文活动日志，按 `Time / Level / Mode / Operation / Course / Domains / Result` 分列展示。`Course` 会说明 Popup 按钮、导航提交、定时轮询、Cookie change 事件、缓存缺失或 Options 操作等具体触发原因。日志最多保留 300 条，浏览器重新启动时自动清空，也可在设置页手动刷新或清空。
+远程读取统一称为 `Fetch`，写入页面或 Cookie Store 称为 `Apply`，远程写入称为 `Upload`；Fetch 后立即 Apply 的操作显示为 `Fetch & Apply`。Cookie 原状态保存称为 `Backup`，恢复原状态称为 `Restore`。总开关不单独记录 switch 日志，而是记录它实际触发的 Apply、Backup、Restore 或 Fetch & Apply，并在 Course 中注明开关原因。Options 页的 Test Connection 位于 WebDAV 区块末尾，Save Settings 位于 Activity Log 上方，Activity Log 为页面最后一个区块。
 
 ### 浏览器指纹覆盖
 
 - 开启：加载本地缓存；本地没有缓存时尝试从远程拉取一次。
 - 关闭：停止所有自动下载和指纹覆盖，保留本地缓存。“始终采用远程”即使处于开启状态也不会工作。
-- 从远程同步：远程指纹写入本地缓存；开关开启时立即应用到已打开的白名单页面。
-- 向远程上载：读取浏览器未被覆盖的实际指纹，上载并同时写入本地缓存。开关开启时，该实际指纹会成为新的覆盖值。
-- 始终采用远程：每次打开或刷新白名单页面，以及到达统一自动检查间隔时，重新下载远程指纹。该模式为单向自动下载，指纹上载始终需要手动触发。
+- Fetch：远程指纹写入本地缓存；开关开启时立即 Apply 到已打开的白名单页面，此时称为 `Fetch & Apply`。
+- Upload：读取浏览器未被覆盖的实际指纹，Upload 并同时写入本地缓存。开关开启时，该实际指纹会成为新的覆盖值。
+- 始终采用远程：每次打开或刷新白名单页面，以及到达统一自动检查间隔时重新 Fetch 远程指纹。指纹 Upload 始终需要手动触发。
 - 总开关和“始终采用远程”同时开启时，界面以绿色开关和下载按钮在线指示点表示自动下载正在工作。
-- 总开关关闭时，两个手动按钮仍可更新本地及远程缓存，但不会对页面应用指纹覆盖。
+- 总开关关闭时，两个手动按钮仍可 Fetch 或 Upload，但不会对页面 Apply 指纹覆盖。
 
 普通扩展只能覆盖 JavaScript 可见的部分字段，不能真正改变 TLS、HTTP/2、操作系统字体或 Chrome 内核指纹。
 
 ### Cookie 全端共享
 
 - 远程按 Cookie 自身的 Domain 分文件保存，例如 `auth.openai.com.json` 和 `.openai.com.json`。每个文件拥有独立的 `updatedAt` 时间戳。
-- 同步时先读取 WebDAV Cookie 目录的文件列表，再只下载当前全局白名单能够匹配的域名文件；不同设备可以使用不同白名单而无需下载完整 Cookie 集合。
-- 开启：先备份当前白名单 Cookie，再应用本地共享缓存；没有缓存时从远程拉取。
-- 关闭：切换到关闭状态时使用启用前的备份恢复白名单 Cookie；恢复完成后停止所有自动检查、上载、下载和 Cookie 写入，缓存继续保留。
+- Fetch 时先读取 WebDAV Cookie 目录的文件列表，再只下载当前全局白名单能够匹配的域名文件；不同设备可以使用不同白名单而无需下载完整 Cookie 集合。
+- 开启：先备份当前白名单 Cookie，再 Apply 本地共享缓存；没有缓存时从远程 Fetch。
+- 关闭：切换到关闭状态时使用启用前的备份恢复白名单 Cookie；恢复完成后停止所有自动 Fetch、Upload 和 Apply，缓存继续保留。
 - 修改白名单时，新增范围内的 Cookie 会加入备份；移除范围内的 Cookie 会从备份删除。
-- 手动按钮对整个白名单同步，不依赖当前页面。
-- 自动：采用全双工同步。白名单 Cookie 发生变化时自动上载；打开或刷新白名单页面时检查双向变化；停留在白名单页面期间按设置的秒数间隔检查远程版本。
-- 总开关和“自动”同时开启时，下载与上载按钮都会显示绿色在线指示点。
+- 手动 Fetch / Upload 对整个白名单工作，不依赖当前页面。
+- 自动：白名单 Cookie 发生变化时自动 Upload；打开或刷新白名单页面时检查 Fetch / Upload；停留在白名单页面期间按设置的秒数间隔检查远程版本。Fetch 后立即写入浏览器时称为 `Fetch & Apply`。
+- 总开关和“自动”同时开启时，Fetch 与 Upload 按钮都会显示绿色在线指示点。
 - 自动下载只接受时间戳更新的远程数据，避免旧数据覆盖新数据。
-- 自动上载只更新实际发生变化的 Domain 文件，避免一个域名的 Cookie 变化覆盖其他域名的较新数据。
+- 自动 Upload 只更新实际发生变化的 Domain 文件，避免一个域名的 Cookie 变化覆盖其他域名的较新数据。
 - 总开关关闭时，两个手动按钮仍可读取或更新缓存，但不会建立备份，也不会向浏览器写入共享 Cookie。
-- 下载设备不会复用上传设备的 Chrome Cookie Store ID，而是写入本机默认 Cookie Store。每条写入都会检查 Chrome 的返回结果；失败时界面会显示具体域名和 Cookie 名称，不再误报同步成功。
+- Fetch 设备不会复用 Upload 设备的 Chrome Cookie Store ID，而是 Apply 到本机默认 Cookie Store。每条写入都会检查 Chrome 的返回结果。
 - Cookie 枚举会按白名单中的每个基础域名调用 Chrome Cookie API，再进行严格白名单过滤和去重。例如 `.bilibili.com` 会主动查询 `bilibili.com` 范围，以包含 `.bilibili.com` 域上的 `SESSDATA` 等 Cookie。下载写入后还会重新读取并校验名称和值。
-- 上载会先识别当前浏览器窗口所属的 Cookie Store，并同时使用带前导点和不带前导点的 Domain 查询形式。例如 `.bilibili.com` 会分别查询 `.bilibili.com` 与 `bilibili.com`，结果合并后覆盖整个白名单范围，而不是只读取当前页面。下载时也会明确写入本机当前 Cookie Store。
+- Upload 会先识别当前浏览器窗口所属的 Cookie Store，并同时使用带前导点和不带前导点的 Domain 查询形式。例如 `.bilibili.com` 会分别查询 `.bilibili.com` 与 `bilibili.com`，结果合并后覆盖整个白名单范围，而不是只读取当前页面。Fetch & Apply 时也会明确写入本机当前 Cookie Store。
 
 ## 本地安装
 
