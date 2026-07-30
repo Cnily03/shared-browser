@@ -110,7 +110,7 @@ async function handleMessage(message) {
     case "getLogs": return getLogs();
     case "clearLogs": return clearLogs();
     case "settingsSaved": await ActivityLogger.info({ mode: "MANUAL", action: "Save settings", reason: "Options save button" }); return { ok: true };
-    case "testWebdav": return testWebdav();
+    case "testWebdav": return testWebdav(message.config);
     default: throw new Error("未知操作");
   }
 }
@@ -140,16 +140,20 @@ async function getJson(url, allowMissing = false) {
   try { return await response.json(); } catch { throw new Error("远程文件不是有效 JSON"); }
 }
 
-function allowlistTransferConfig(value) {
+function webdavFormConfig(value) {
   const config = {
     webdavUrl: String(value?.webdavUrl || "").trim().replace(/\/+$/, ""),
     username: String(value?.username || ""),
-    password: String(value?.password || ""),
-    allowlistFile: String(value?.allowlistFile || "").trim()
+    password: String(value?.password || "")
   };
   if (!config.webdavUrl) throw new Error("请先填写 WebDAV 地址");
   const parsed = new URL(config.webdavUrl);
   if (!/^https?:$/.test(parsed.protocol)) throw new Error("WebDAV 地址必须使用 HTTP 或 HTTPS");
+  return config;
+}
+
+function allowlistTransferConfig(value) {
+  const config = { ...webdavFormConfig(value), allowlistFile: String(value?.allowlistFile || "").trim() };
   if (!config.allowlistFile) throw new Error("请先填写白名单文件路径");
   return config;
 }
@@ -639,9 +643,9 @@ async function clearCache(feature) {
   throw new Error("未知缓存类型");
 }
 
-async function testWebdav() {
-  const config = await settings();
-  await webdavRequest("PROPFIND", config.webdavUrl);
+async function testWebdav(configValue) {
+  const config = configValue ? webdavFormConfig(configValue) : await settings();
+  await webdavRequest("PROPFIND", config.webdavUrl, undefined, false, {}, config);
   await ActivityLogger.info({ mode: "MANUAL", action: "WebDAV test", reason: "Options test button", detail: "Connection successful" });
   return { ok: true, message: "WebDAV 连接成功" };
 }

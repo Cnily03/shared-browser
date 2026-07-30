@@ -59,7 +59,7 @@ function loadBackground(initialLocal = {}, fetchImpl = fetch) {
     for (const file of files) vm.runInContext(fs.readFileSync(path.join(root, "src", file), "utf8"), context, { filename: file });
   };
   vm.runInContext(fs.readFileSync(path.join(root, "src", "background.js"), "utf8"), context, { filename: "background.js" });
-  return { context, local, jar, cookieWrites };
+  return { context, local, sync, jar, cookieWrites };
 }
 
 function remoteCache(value = "remote") {
@@ -137,4 +137,21 @@ test("白名单文件可通过当前 WebDAV 表单配置上传和下载", async 
   const download = await context.downloadAllowlistFile(config);
   assert.equal(requests[1].options.method, "GET");
   assert.equal(download.content, ".remote.example.com\nremote.example.org\n");
+});
+
+test("WebDAV 测试使用当前表单配置且不会保存设置", async () => {
+  const requests = [];
+  const fetchImpl = async (url, options) => {
+    requests.push({ url, options });
+    return { ok: true, status: 207 };
+  };
+  const { context, sync } = loadBackground({}, fetchImpl);
+
+  const result = await context.testWebdav({ webdavUrl: "https://dav.example.com/current/", username: "form-user", password: "form-pass" });
+  assert.equal(result.ok, true);
+  assert.equal(requests[0].url, "https://dav.example.com/current");
+  assert.equal(requests[0].options.method, "PROPFIND");
+  assert.match(requests[0].options.headers.Authorization, /^Basic /);
+  assert.equal(sync.webdavUrl, undefined);
+  assert.equal(sync.username, undefined);
 });
