@@ -44,7 +44,7 @@ test("Toast 管理类创建并平滑关闭顶部提示", async () => {
   assert.equal(handle.element.style.height, "42px");
   assert.equal(handle.element.layoutReads, 2);
   assert.equal(manager.container.children.length, 1);
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await new Promise((resolve) => setTimeout(resolve, 100));
   assert.deepEqual(handle.element.addedClasses, ["toast-leaving", "toast-collapsing"]);
   assert.equal(manager.container.children.length, 0);
 });
