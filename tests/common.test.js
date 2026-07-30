@@ -1,0 +1,32 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+require("../src/common.js");
+
+const { joinUrl, cookieFileName, domainAllowed, parseDomainAllowlist, cookieSetDetails } = global.SharedBrowser;
+
+test("拼接并编码 WebDAV 路径", () => {
+  assert.equal(joinUrl("https://dav.test/base/", "cookies", "a b.json"), "https://dav.test/base/cookies/a%20b.json");
+});
+
+test("Cookie 文件按当前主机区分", () => {
+  assert.equal(cookieFileName("https://chat.openai.com/path"), "chat.openai.com.json");
+  assert.equal(cookieFileName("http://localhost:8080"), "localhost_8080.json");
+});
+
+test("域名白名单区分精确和通配规则", () => {
+  const rules = "*.openai.com\nchatgpt.com";
+  assert.equal(domainAllowed("api.openai.com", rules), true);
+  assert.equal(domainAllowed("openai.com", rules), false);
+  assert.equal(domainAllowed("chatgpt.com", rules), true);
+  assert.equal(domainAllowed("evilchatgpt.com", rules), false);
+  assert.equal(domainAllowed("openai.com.evil.test", rules), false);
+  assert.deepEqual(parseDomainAllowlist("a.com, b.com\n# note"), ["a.com", "b.com"]);
+});
+
+test("下载 Cookie 时只保留可设置字段", () => {
+  const value = cookieSetDetails({ name: "sid", value: "x", domain: ".example.com", path: "/", secure: true, httpOnly: true, sameSite: "lax", session: false, expirationDate: 123 });
+  assert.equal(value.url, "https://example.com/");
+  assert.equal(value.domain, ".example.com");
+  assert.equal(value.sameSite, "lax");
+});
+
