@@ -34,6 +34,11 @@
         <div class="section-title"><span>03</span><div><h2>自动同步</h2><p>仅在对应总开关和自动选项同时开启时轮询</p></div></div>
         <label>自动检查间隔（秒）<input id="autoSyncIntervalSeconds" type="number" min="30" step="1" required><span class="field-help">同时用于指纹远程下载和 Cookie 双向检查。受 Chrome 后台定时器限制，最短为 30 秒。</span></label>
       </section>
+      <section class="settings-section log-section">
+        <div class="section-title log-title"><span>04</span><div><h2>活动日志</h2><p>记录本次浏览器启动后的同步与设置操作，最多保留 300 条</p></div><div class="log-tools"><button id="refreshLogs" type="button">刷新</button><button id="clearLogs" type="button">清空</button></div></div>
+        <div class="log-header"><span>时间</span><span>方式 / 操作</span><span>域名与结果</span></div>
+        <div id="logList" class="log-list"><p class="log-empty">正在读取日志…</p></div>
+      </section>
       <div class="settings-actions"><button type="submit">保存设置</button><button id="test" type="button" class="secondary">测试连接</button><p id="message" role="status"></p></div>
     </form>
     <aside><strong>安全建议</strong><span>Cookie 可能包含登录凭据，请使用 HTTPS、权限受限的专用 WebDAV 账号和可信服务器。</span></aside>
