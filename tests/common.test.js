@@ -29,6 +29,12 @@ test("下载 Cookie 时只保留可设置字段", () => {
   assert.equal(value.url, "https://example.com/");
   assert.equal(value.domain, ".example.com");
   assert.equal(value.sameSite, "lax");
+  assert.equal(value.storeId, undefined);
+});
+
+test("可明确指定下载设备的 Cookie Store", () => {
+  const value = cookieSetDetails({ name: "sid", value: "x", domain: ".example.com", path: "/", secure: true }, "local-store");
+  assert.equal(value.storeId, "local-store");
 });
 
 test("Cookie 标识由域名、路径和名称组成", () => {

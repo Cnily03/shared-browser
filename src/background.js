@@ -212,10 +212,24 @@ async function clearFingerprint(tabId) {
     func: () => window.postMessage({ source: "shared-browser-extension", type: "CLEAR_FINGERPRINT" }, "*") });
 }
 
-async function allAllowedCookies(allowlist) {
+async function activeCookieStoreId() {
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const stores = await chrome.cookies.getAllCookieStores();
+  const activeStore = activeTab?.id ? stores.find((store) => store.tabIds.includes(activeTab.id)) : null;
+  return activeStore?.id || stores.find((store) => store.id === "0")?.id || stores[0]?.id;
+}
+
+async function allAllowedCookies(allowlist, storeId) {
   const rules = parseDomainAllowlist(allowlist);
-  const batches = await Promise.all(rules.map((rule) => chrome.cookies.getAll({ domain: rule.replace(/^\./, "") })));
-  const cookies = batches.flat().filter((cookie) => domainAllowed(cookie.domain, allowlist));
+  const localStoreId = storeId || await activeCookieStoreId();
+  const queries = rules.flatMap((rule) => {
+    const normalized = rule.replace(/^\./, "");
+    const domains = rule === normalized ? [normalized] : [rule, normalized];
+    return domains.map((domain) => chrome.cookies.getAll({ domain, ...(localStoreId ? { storeId: localStoreId } : {}) }));
+  });
+  const results = await Promise.allSettled(queries);
+  const cookies = results.filter((result) => result.status === "fulfilled").flatMap((result) => result.value)
+    .filter((cookie) => domainAllowed(cookie.domain, allowlist));
   return [...new Map(cookies.map((cookie) => [cookieKey(cookie), cookie])).values()];
 }
 
@@ -281,11 +295,12 @@ async function replaceAllowedCookies(cookies, allowlist) {
   const failures = [];
   const validCookies = cookies.filter((cookie) => !cookie.expirationDate || cookie.expirationDate > Date.now() / 1000);
   try {
-    const current = await allAllowedCookies(allowlist);
+    const targetStoreId = await activeCookieStoreId();
+    const current = await allAllowedCookies(allowlist, targetStoreId);
     const targetKeys = new Set(validCookies.map(cookieKey));
     for (const cookie of validCookies) {
       try {
-        const result = await chrome.cookies.set(cookieSetDetails(cookie));
+        const result = await chrome.cookies.set(cookieSetDetails(cookie, targetStoreId));
         if (!result) failures.push(`${cookie.domain} ${cookie.name}`);
         else applied += 1;
       } catch (error) {

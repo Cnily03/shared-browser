@@ -40,7 +40,7 @@
     return [cookie.domain, cookie.path || "/", cookie.name].join("\t");
   }
 
-  function cookieSetDetails(cookie) {
+  function cookieSetDetails(cookie, targetStoreId) {
     const secure = Boolean(cookie.secure);
     const domain = String(cookie.domain || "").replace(/^\./, "");
     const path = cookie.path || "/";
@@ -55,6 +55,7 @@
     if (cookie.domain && cookie.domain.startsWith(".")) details.domain = cookie.domain;
     if (cookie.expirationDate && cookie.expirationDate > Date.now() / 1000) details.expirationDate = cookie.expirationDate;
     if (cookie.sameSite && cookie.sameSite !== "unspecified") details.sameSite = cookie.sameSite;
+    if (targetStoreId) details.storeId = targetStoreId;
     return details;
   }
 
