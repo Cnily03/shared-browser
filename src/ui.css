@@ -19,8 +19,8 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.2px; }
 .switch-row input:checked + i { background: #4f6fae; }
 .switch-row input:checked + i::after { transform: translateX(15px); }
 .switch-row input:disabled + i { opacity: .5; }
-.feature.auto-active .switch-row { color: #16825d; }
-.feature.auto-active .switch-row input:checked + i { background: #20a474; }
+.feature.auto-active .switch-row.compact { color: #16825d; font-weight: 400; }
+.feature.auto-active .switch-row.compact input:checked + i { background: #20a474; }
 .action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
 .action-cell { min-width: 0; }
 button[data-action], .settings-actions button { width: 100%; padding: 9px 11px; border: 1px solid #3f5f9d; border-radius: 7px; color: white; background: #3f5f9d; cursor: pointer; }
@@ -30,6 +30,7 @@ button.secondary { color: #3f5f9d; background: #fff; }
 .action-cell small { display: block; margin-top: 6px; color: #8a93a3; font-size: 10px; text-align: center; font-variant-numeric: tabular-nums; }
 .auto-dot { width: 7px; height: 7px; border-radius: 50%; background: #24b47e; opacity: 0; }
 .feature.auto-active button[data-auto-direction] .auto-dot { opacity: 1; animation: online-pulse 1.8s ease-out infinite; }
+.feature.auto-active button[data-auto-direction] { border-color: #33a77b; color: #16825d; background: #f1faf6; font-weight: 400; }
 @keyframes online-pulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(36, 180, 126, .32); }
   55% { box-shadow: 0 0 0 5px rgba(36, 180, 126, 0); }
