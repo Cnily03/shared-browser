@@ -31,6 +31,6 @@ test("下载 Cookie 时只保留可设置字段", () => {
   assert.equal(value.sameSite, "lax");
 });
 
-test("Cookie 标识包含存储区、域名、路径和名称", () => {
-  assert.equal(cookieKey({ storeId: "1", domain: ".example.com", path: "/app", name: "sid" }), "1\t.example.com\t/app\tsid");
+test("Cookie 标识由域名、路径和名称组成", () => {
+  assert.equal(cookieKey({ storeId: "1", domain: ".example.com", path: "/app", name: "sid" }), ".example.com\t/app\tsid");
 });

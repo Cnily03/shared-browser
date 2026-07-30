@@ -37,7 +37,7 @@
   }
 
   function cookieKey(cookie) {
-    return [cookie.storeId || "0", cookie.domain, cookie.path || "/", cookie.name].join("\t");
+    return [cookie.domain, cookie.path || "/", cookie.name].join("\t");
   }
 
   function cookieSetDetails(cookie) {
@@ -53,9 +53,8 @@
       httpOnly: Boolean(cookie.httpOnly)
     };
     if (cookie.domain && cookie.domain.startsWith(".")) details.domain = cookie.domain;
-    if (cookie.expirationDate) details.expirationDate = cookie.expirationDate;
+    if (cookie.expirationDate && cookie.expirationDate > Date.now() / 1000) details.expirationDate = cookie.expirationDate;
     if (cookie.sameSite && cookie.sameSite !== "unspecified") details.sameSite = cookie.sameSite;
-    if (cookie.storeId) details.storeId = cookie.storeId;
     return details;
   }
 

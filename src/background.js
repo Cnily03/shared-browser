@@ -219,7 +219,7 @@ async function allAllowedCookies(allowlist) {
 function comparableCookies(cookies) {
   return JSON.stringify([...cookies].sort((a, b) => cookieKey(a).localeCompare(cookieKey(b))).map((cookie) => ({
     domain: cookie.domain, path: cookie.path, name: cookie.name, value: cookie.value, secure: cookie.secure,
-    httpOnly: cookie.httpOnly, sameSite: cookie.sameSite, expirationDate: cookie.expirationDate, storeId: cookie.storeId
+    httpOnly: cookie.httpOnly, sameSite: cookie.sameSite, expirationDate: cookie.expirationDate
   })));
 }
 
@@ -264,18 +264,37 @@ async function downloadCookies(manual) {
   await chrome.storage.local.set({ cookieLastSyncAt: new Date().toISOString() });
   await chrome.storage.local.set({ cachedCookies: cache });
   const cookieList = cachedCookieList(cache, config.domainAllowlist);
-  if (cookieEnabled) await replaceAllowedCookies(cookieList, config.domainAllowlist);
-  return { ok: true, message: `已同步 ${adopted} 个域名，共 ${cookieList.length} 个白名单 Cookie` };
+  if (cookieEnabled) {
+    const applied = await replaceAllowedCookies(cookieList, config.domainAllowlist);
+    return { ok: true, message: `已同步 ${adopted} 个域名，并写入 ${applied} 个 Cookie` };
+  }
+  return { ok: true, message: `已同步 ${adopted} 个域名到本地缓存；总开关关闭，未写入浏览器` };
 }
 
 async function replaceAllowedCookies(cookies, allowlist) {
   internalCookieWrites += 1;
   suppressCookieEventsUntil = Date.now() + 2000;
+  let applied = 0;
+  const failures = [];
   try {
     const current = await allAllowedCookies(allowlist);
-    for (const cookie of current) await removeCookie(cookie);
-    for (const cookie of cookies) await chrome.cookies.set(cookieSetDetails(cookie));
+    const validCookies = cookies.filter((cookie) => !cookie.expirationDate || cookie.expirationDate > Date.now() / 1000);
+    const targetKeys = new Set(validCookies.map(cookieKey));
+    for (const cookie of validCookies) {
+      try {
+        const result = await chrome.cookies.set(cookieSetDetails(cookie));
+        if (!result) failures.push(`${cookie.domain} ${cookie.name}`);
+        else applied += 1;
+      } catch (error) {
+        failures.push(`${cookie.domain} ${cookie.name}: ${error.message}`);
+      }
+    }
+    for (const cookie of current) {
+      if (!targetKeys.has(cookieKey(cookie))) await removeCookie(cookie);
+    }
   } finally { internalCookieWrites -= 1; }
+  if (failures.length) throw new Error(`有 ${failures.length} 个 Cookie 写入失败：${failures.slice(0, 3).join("；")}`);
+  return applied;
 }
 
 async function removeCookie(cookie) {
