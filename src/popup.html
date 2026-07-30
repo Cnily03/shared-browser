@@ -14,15 +14,15 @@
         <label class="switch-row"><span>浏览器指纹覆盖</span><input type="checkbox" data-feature="fingerprint" data-key="enabled"><i></i></label>
         <label class="switch-row compact"><span>始终采用远程</span><input type="checkbox" data-feature="fingerprint" data-key="auto"><i></i></label>
       </div>
-      <p>总开关关闭时仅允许手动 Fetch / Upload，不会 Apply</p>
+      <p>总开关关闭时仅允许手动更新缓存，不会应用覆盖</p>
       <div class="action-grid">
         <div class="action-cell">
-          <button data-action="downloadFingerprint" data-auto-direction="download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg><span>Fetch</span><span class="auto-dot"></span></button>
-          <small data-time="fingerprintLastSyncAt">上次 Fetch: 从未</small>
+          <button data-action="downloadFingerprint" data-auto-direction="download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg><span>从远程同步</span><span class="auto-dot"></span></button>
+          <small data-time="fingerprintLastSyncAt">上次同步: 从未</small>
         </div>
         <div class="action-cell">
-          <button data-action="uploadFingerprint" class="secondary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 5 5m-5-5-5 5M5 20h14"/></svg><span>Upload</span><span></span></button>
-          <small data-time="fingerprintLastUploadAt">上次 Upload: 从未</small>
+          <button data-action="uploadFingerprint" class="secondary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 5 5m-5-5-5 5M5 20h14"/></svg><span>向远程上载</span><span></span></button>
+          <small data-time="fingerprintLastUploadAt">上次上载: 从未</small>
         </div>
       </div>
     </section>
@@ -31,17 +31,18 @@
         <label class="switch-row"><span>Cookie 全端共享</span><input type="checkbox" data-feature="cookie" data-key="enabled"><i></i></label>
         <label class="switch-row compact"><span>自动</span><input type="checkbox" data-feature="cookie" data-key="auto"><i></i></label>
       </div>
-      <p>总开关关闭时仅允许手动 Fetch / Upload，不会 Apply</p>
+      <p>总开关关闭时仅允许手动更新缓存，不会改动 Cookie</p>
       <div class="action-grid">
         <div class="action-cell">
-          <button data-action="downloadCookies" data-auto-direction="download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg><span>Fetch</span><span class="auto-dot"></span></button>
-          <small data-time="cookieLastSyncAt">上次 Fetch: 从未</small>
+          <button data-action="downloadCookies" data-auto-direction="download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg><span>从远程同步</span><span class="auto-dot"></span></button>
+          <small data-time="cookieLastSyncAt">上次同步: 从未</small>
         </div>
         <div class="action-cell">
-          <button data-action="uploadCookies" class="secondary" data-auto-direction="upload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 5 5m-5-5-5 5M5 20h14"/></svg><span>Upload</span><span class="auto-dot"></span></button>
-          <small data-time="cookieLastUploadAt">上次 Upload: 从未</small>
+          <button data-action="uploadCookies" class="secondary" data-auto-direction="upload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 5 5m-5-5-5 5M5 20h14"/></svg><span>向远程上载</span><span class="auto-dot"></span></button>
+          <small data-time="cookieLastUploadAt">上次上载: 从未</small>
         </div>
       </div>
+      <div id="cookieShareWarning" class="scope-warning" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 20h18.4L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg><span>作用域内的配置会话将被共享。</span></div>
     </section>
     <p id="message" role="status"></p>
   </main>

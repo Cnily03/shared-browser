@@ -27,10 +27,11 @@ async function refresh() {
     const active = Boolean(result[`${feature}Enabled`] && result[`${feature}Auto`]);
     document.querySelector(`[data-section="${feature}"]`).classList.toggle("auto-active", active);
   }
+  document.querySelector("#cookieShareWarning").hidden = !(result.cookieEnabled && result.cookieAuto);
   document.querySelector("#fingerprintCache").textContent = result.fingerprintCached ? "已就绪" : "为空";
   document.querySelector("#cookieCache").textContent = result.cookieCached ? "已就绪" : "为空";
   document.querySelectorAll("[data-time]").forEach((element) => {
-    const verb = element.dataset.time.includes("Upload") ? "上次 Upload" : "上次 Fetch";
+    const verb = element.dataset.time.includes("Upload") ? "上次上载" : "上次同步";
     element.textContent = `${verb}: ${formatTime(result[element.dataset.time])}`;
   });
   state.textContent = result.configured ? "WebDAV 已配置" : "WebDAV 尚未配置";

@@ -206,7 +206,7 @@ async function uploadFingerprint(manual, course = manual ? "Popup upload button"
   const { fingerprintEnabled } = await chrome.storage.local.get(STATE_DEFAULTS);
   if (fingerprintEnabled) await applyFingerprintToAllowedTabs(fingerprint);
   await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: fingerprintEnabled ? "Fingerprint Upload & Apply" : "Fingerprint Upload", course, domains: parseDomainAllowlist(config.domainAllowlist), detail: fingerprintEnabled ? "Actual fingerprint -> remote, cache, and allowed pages" : "Actual fingerprint -> remote and local cache" });
-  return { ok: true, message: manual ? "实际指纹已 Upload 并写入本地缓存" : "实际指纹已自动 Upload" };
+  return { ok: true, message: manual ? "实际指纹已上载并写入本地缓存" : "实际指纹已自动上载" };
 }
 
 async function downloadFingerprint(manual, course = manual ? "Popup Fetch button" : "Automatic trigger") {
@@ -223,7 +223,7 @@ async function downloadFingerprint(manual, course = manual ? "Popup Fetch button
   const { fingerprintEnabled } = await chrome.storage.local.get(STATE_DEFAULTS);
   if (fingerprintEnabled) await applyFingerprintToAllowedTabs(normalized.fingerprint);
   await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: fingerprintEnabled ? "Fingerprint Fetch & Apply" : "Fingerprint Fetch", course, domains: parseDomainAllowlist(config.domainAllowlist), detail: fingerprintEnabled ? "Remote -> cache -> allowed pages" : "Remote -> local cache" });
-  return { ok: true, message: fingerprintEnabled ? "指纹已 Fetch 并 Apply" : "指纹已 Fetch 到本地缓存" };
+  return { ok: true, message: fingerprintEnabled ? "远程指纹已载入并应用" : "远程指纹已载入本地缓存" };
 }
 
 async function applyCachedFingerprint(tabId) {
@@ -304,7 +304,7 @@ async function uploadCookies(manual, changedDomains = null, course = manual ? "P
   }
   await chrome.storage.local.set({ cachedCookies: cache, cookieLastUploadAt: timestamp });
   await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Upload", course, domains: [...domains], detail: `${cookies.length} cookies; queried by allowlist` });
-  return { ok: true, message: `${manual ? "已 Upload" : "已自动 Upload"} ${cookies.length} 个 Cookie，涉及 ${Object.keys(localGroups).length} 个域名` };
+  return { ok: true, message: `${manual ? "已上载" : "已自动上载"} ${cookies.length} 个 Cookie，涉及 ${Object.keys(localGroups).length} 个域名` };
 }
 
 async function downloadCookies(manual, course = manual ? "Popup Fetch button" : "Automatic trigger") {
@@ -339,10 +339,10 @@ async function downloadCookies(manual, course = manual ? "Popup Fetch button" : 
   if (cookieEnabled) {
     const applied = await replaceAllowedCookies(cookieList, config.domainAllowlist);
     await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch & Apply", course, domains: adoptedDomains, detail: `${applied} cookies applied` });
-    return { ok: true, message: `已 Fetch ${adopted} 个域名并 Apply ${applied} 个 Cookie` };
+    return { ok: true, message: `已载入 ${adopted} 个域名，并应用 ${applied} 个 Cookie` };
   }
   await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", course, domains: adoptedDomains, detail: "Fetched to cache; master switch off" });
-  return { ok: true, message: `已 Fetch ${adopted} 个域名到本地缓存；未 Apply` };
+  return { ok: true, message: `已载入 ${adopted} 个域名到本地缓存；未改动浏览器 Cookie` };
 }
 
 async function replaceAllowedCookies(cookies, allowlist) {
