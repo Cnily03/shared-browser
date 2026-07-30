@@ -78,8 +78,17 @@ button:disabled { cursor: wait; opacity: .55; }
 .webdav-title { align-items: center; }
 .webdav-title > div:nth-child(2) { flex: 1; }
 .webdav-test { display: flex; align-items: center; justify-content: flex-end; gap: 9px; margin-left: auto; }
-.webdav-test button { width: auto; padding: 7px 11px; border: 1px solid #3f5f9d; border-radius: 6px; color: #3f5f9d; background: #fff; cursor: pointer; }
+.webdav-test button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; padding: 7px 11px; border: 1px solid #3f5f9d; border-radius: 6px; color: #3f5f9d; background: #fff; cursor: pointer; }
+.webdav-test button:disabled { cursor: wait; opacity: 1; }
 .webdav-test p { max-width: 150px; margin: 0; font-size: 11px; }
+.test-button-icon { display: none; place-items: center; width: 14px; height: 14px; }
+.test-button-icon svg { display: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.test-spinner { display: none; width: 13px; height: 13px; border: 2px solid #c8d4e7; border-top-color: #3f5f9d; border-radius: 50%; animation: test-spin .75s linear infinite; }
+#test.is-testing .test-button-icon, #test.is-success .test-button-icon, #test.is-error .test-button-icon { display: grid; }
+#test.is-testing .test-spinner { display: block; }
+#test.is-success .test-success-icon { display: block; color: #16825d; }
+#test.is-error .test-error-icon { display: block; color: #b42318; }
+@keyframes test-spin { to { transform: rotate(360deg); } }
 .scope-title { align-items: center; }
 .scope-title > div:nth-child(2) { flex: 1; }
 .allowlist-tools { display: flex; gap: 6px; margin-left: auto; }

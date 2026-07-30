@@ -1,9 +1,11 @@
 const fields = ["webdavUrl", "username", "password", "fingerprintFile", "cookieDirectory", "allowlistFile", "domainAllowlist", "autoSyncIntervalSeconds"];
 const message = document.querySelector("#message");
 const testMessage = document.querySelector("#testMessage");
+const testButton = document.querySelector("#test");
 const allowlistFile = document.querySelector("#allowlistFile");
 const allowlistButtons = [document.querySelector("#uploadAllowlist"), document.querySelector("#downloadAllowlist")];
 let allowlistTransferBusy = false;
+let testStateTimer;
 document.querySelector("#optionsVersion").textContent = `v${chrome.runtime.getManifest().version}`;
 
 async function load() {
@@ -17,9 +19,21 @@ function updateAllowlistButtons() {
   allowlistButtons.forEach((button) => { button.disabled = disabled; });
 }
 
-function currentAllowlistTransferConfig() {
-  return Object.fromEntries(["webdavUrl", "username", "password", "allowlistFile"]
+function currentWebdavConfig() {
+  return Object.fromEntries(["webdavUrl", "username", "password"]
     .map((name) => [name, document.querySelector(`#${name}`).value.trim()]));
+}
+
+function currentAllowlistTransferConfig() {
+  return { ...currentWebdavConfig(), allowlistFile: allowlistFile.value.trim() };
+}
+
+function setTestButtonState(state, duration = 0) {
+  clearTimeout(testStateTimer);
+  testButton.classList.remove("is-testing", "is-success", "is-error");
+  if (state) testButton.classList.add(`is-${state}`);
+  testButton.disabled = state === "testing";
+  if (duration) testStateTimer = setTimeout(() => setTestButtonState(""), duration);
 }
 
 async function transferAllowlist(type) {
@@ -62,16 +76,21 @@ async function save(event) {
 document.querySelector("#form").addEventListener("submit", (event) => {
   save(event).catch((error) => { message.className = "error"; message.textContent = error.message; });
 });
-document.querySelector("#test").addEventListener("click", async () => {
+testButton.addEventListener("click", async () => {
+  setTestButtonState("testing");
+  testMessage.className = "";
+  testMessage.textContent = "";
   try {
-    await save();
-    testMessage.className = "";
-    testMessage.textContent = "正在连接…";
-    const result = await chrome.runtime.sendMessage({ type: "testWebdav" });
-    if (!result.ok) throw new Error(result.error);
+    const result = await chrome.runtime.sendMessage({ type: "testWebdav", config: currentWebdavConfig() });
+    if (!result?.ok) throw new Error(result?.error || "WebDAV 连接测试失败");
     testMessage.className = "success";
     testMessage.textContent = "连接成功";
-  } catch (error) { testMessage.className = "error"; testMessage.textContent = error.message; }
+    setTestButtonState("success", 3000);
+  } catch (error) {
+    testMessage.className = "error";
+    testMessage.textContent = error.message;
+    setTestButtonState("error", 1000);
+  }
 });
 allowlistFile.addEventListener("input", updateAllowlistButtons);
 document.querySelector("#uploadAllowlist").addEventListener("click", () => transferAllowlist("upload"));
