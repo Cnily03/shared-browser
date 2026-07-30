@@ -54,16 +54,21 @@ WebDAV 目录需要事先存在，账号需要具备 `GET`、`PUT`、`PROPFIND` 
 脚本使用 Node.js 标准库，无第三方 npm 依赖：
 
 ```bash
-npm test
-npm run check
-npm run build:zip
-npm run build:crx
+pnpm test
+pnpm check
+
+# 只生成 dist/extension 解压目录
+pnpm build
+
+# 只生成 CRX 或 ZIP
+pnpm build --crx
+pnpm build --zip
 ```
 
 Chrome 不在默认位置时：
 
 ```bash
-CHROME_PATH=/path/to/chrome npm run build:crx
+CHROME_PATH=/path/to/chrome pnpm build --crx
 ```
 
 首次 CRX 构建会生成 `shared-browser.pem`。后续版本必须复用该私钥才能保持扩展 ID 不变。私钥和 `dist/` 已被 Git 忽略。

@@ -7,7 +7,8 @@ const root = path.resolve(__dirname, "..");
 const output = path.join(root, "dist");
 const staging = path.join(output, "extension");
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
-const format = process.argv.includes("--crx") ? "crx" : process.argv.includes("--zip") ? "zip" : "all";
+const optBuildCrx = process.argv.includes("--crx");
+const optBuildZip = process.argv.includes("--zip");
 
 function cleanInsideOutput(target) {
   const resolved = path.resolve(target);
@@ -85,6 +86,19 @@ function extensionFiles() {
   ];
 }
 
+function resetOutput() {
+  cleanInsideOutput(output);
+  fs.mkdirSync(output, { recursive: true });
+}
+
+function buildDist() {
+  cleanInsideOutput(staging);
+  fs.mkdirSync(staging, { recursive: true });
+  fs.copyFileSync(path.join(root, "manifest.json"), path.join(staging, "manifest.json"));
+  fs.cpSync(path.join(root, "src"), path.join(staging, "src"), { recursive: true });
+  console.log(`Created ${staging}`);
+}
+
 function findChrome() {
   const explicit = process.env.CHROME_PATH;
   const candidates = [
@@ -104,19 +118,12 @@ function findChrome() {
 }
 
 function buildZip() {
-  fs.mkdirSync(output, { recursive: true });
   const destination = path.join(output, `shared-browser-${manifest.version}.zip`);
   createZip(extensionFiles(), destination);
   console.log(`Created ${destination}`);
 }
 
 function buildCrx() {
-  fs.mkdirSync(output, { recursive: true });
-  cleanInsideOutput(staging);
-  fs.mkdirSync(staging, { recursive: true });
-  fs.copyFileSync(path.join(root, "manifest.json"), path.join(staging, "manifest.json"));
-  fs.cpSync(path.join(root, "src"), path.join(staging, "src"), { recursive: true });
-
   const generatedCrx = `${staging}.crx`;
   const generatedPem = `${staging}.pem`;
   const key = path.join(root, "shared-browser.pem");
@@ -137,9 +144,14 @@ function buildCrx() {
   console.log(`Signing key: ${key}. Back it up; later versions must use the same key.`);
 }
 
-if (format === "crx") buildCrx();
-else if (format === "zip") buildZip();
-else {
-  buildZip();
-  buildCrx();
+resetOutput();
+if (!optBuildZip && !optBuildCrx) {
+  buildDist();
+} else {
+  if (optBuildZip) buildZip();
+  if (optBuildCrx) {
+    buildDist();
+    buildCrx();
+    cleanInsideOutput(staging);
+  }
 }
