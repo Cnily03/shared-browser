@@ -55,10 +55,13 @@ async function loadLogs() {
     time.textContent = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date(entry.time));
     const operation = document.createElement("span");
     operation.textContent = `${entry.mode} · ${entry.action}`;
+    const level = document.createElement("span");
+    level.className = `log-level level-${String(entry.level || "INFO").toLowerCase()}`;
+    level.textContent = entry.level || "INFO";
     const context = document.createElement("span");
     const domains = entry.domains?.length ? entry.domains.join(", ") : "—";
     context.textContent = entry.detail ? `${domains} · ${entry.detail}` : domains;
-    row.append(time, operation, context);
+    row.append(time, level, operation, context);
     list.append(row);
   }
 }
