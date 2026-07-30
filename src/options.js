@@ -53,15 +53,20 @@ async function loadLogs() {
     const time = document.createElement("time");
     time.dateTime = entry.time;
     time.textContent = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date(entry.time));
+    const mode = document.createElement("span");
+    mode.textContent = entry.mode || "SYSTEM";
     const operation = document.createElement("span");
-    operation.textContent = `${entry.mode} · ${entry.action}`;
+    operation.textContent = entry.action || "Operation";
     const level = document.createElement("span");
     level.className = `log-level level-${String(entry.level || "INFO").toLowerCase()}`;
     level.textContent = entry.level || "INFO";
-    const context = document.createElement("span");
-    const domains = entry.domains?.length ? entry.domains.join(", ") : "—";
-    context.textContent = entry.detail ? `${domains} · ${entry.detail}` : domains;
-    row.append(time, level, operation, context);
+    const course = document.createElement("span");
+    course.textContent = entry.course || "—";
+    const domains = document.createElement("span");
+    domains.textContent = entry.domains?.length ? entry.domains.join(", ") : "—";
+    const result = document.createElement("span");
+    result.textContent = entry.detail || "—";
+    row.append(time, level, mode, operation, course, domains, result);
     list.append(row);
   }
 }

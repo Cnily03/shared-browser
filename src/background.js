@@ -5,6 +5,7 @@ let internalCookieWrites = 0;
 let suppressCookieEventsUntil = 0;
 let cookieUploadTimer;
 const pendingCookieDomains = new Set();
+const pendingCookieCauses = new Set();
 let logQueue = Promise.resolve();
 
 chrome.runtime.onInstalled.addListener(async () => {
@@ -12,17 +13,17 @@ chrome.runtime.onInstalled.addListener(async () => {
   await chrome.storage.local.set(await chrome.storage.local.get(STATE_DEFAULTS));
   await configureAutomaticAlarm();
   await chrome.storage.local.remove("activityLogs");
-  await appendLog({ mode: "SYSTEM", action: "Extension startup", detail: "Install or update completed" });
+  await appendLog({ mode: "SYSTEM", action: "Extension startup", course: "Browser lifecycle", detail: "Install or update completed" });
 });
 chrome.runtime.onStartup.addListener(async () => {
   await chrome.storage.local.remove("activityLogs");
-  await appendLog({ mode: "SYSTEM", action: "Browser startup" });
+  await appendLog({ mode: "SYSTEM", action: "Browser startup", course: "Browser lifecycle" });
   await configureAutomaticAlarm();
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   handleMessage(message).then(sendResponse).catch(async (error) => {
-    await appendLog({ level: "ERROR", mode: "MANUAL", action: message?.type || "Unknown operation", detail: errorLogDetail(error), ok: false });
+    await appendLog({ level: "ERROR", mode: "MANUAL", action: message?.type || "Unknown operation", course: "Runtime message", detail: errorLogDetail(error), ok: false });
     sendResponse({ ok: false, error: error.message || String(error) });
   });
   return true;
@@ -32,11 +33,11 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   if (area === "sync" && changes.domainAllowlist) {
     await updateBackupForAllowlist(changes.domainAllowlist.oldValue || "", changes.domainAllowlist.newValue || "");
     await reconcileFingerprintAllowlist(changes.domainAllowlist.oldValue || "", changes.domainAllowlist.newValue || "");
-    await appendLog({ mode: "MANUAL", action: "Update global allowlist", domains: parseDomainAllowlist(changes.domainAllowlist.newValue || "") });
+    await appendLog({ mode: "MANUAL", action: "Update global allowlist", course: "Options storage change", domains: parseDomainAllowlist(changes.domainAllowlist.newValue || "") });
   }
   if (area === "sync" && changes.autoSyncIntervalSeconds) {
     await configureAutomaticAlarm();
-    await appendLog({ mode: "MANUAL", action: "Update polling interval", detail: `${changes.autoSyncIntervalSeconds.newValue} seconds` });
+    await appendLog({ mode: "MANUAL", action: "Update polling interval", course: "Options storage change", detail: `${changes.autoSyncIntervalSeconds.newValue} seconds` });
   }
 });
 
@@ -44,21 +45,24 @@ chrome.webNavigation.onCommitted.addListener(async ({ tabId, frameId, url }) => 
   if (frameId !== 0 || !/^https?:/i.test(url)) return;
   const [config, state] = await Promise.all([chrome.storage.sync.get(DEFAULTS), chrome.storage.local.get(STATE_DEFAULTS)]);
   if (!domainAllowed(new URL(url).hostname, config.domainAllowlist)) return;
-  if (state.fingerprintEnabled && state.fingerprintAuto) await runAutomatic("Fingerprint sync", () => downloadFingerprint(false), parseDomainAllowlist(config.domainAllowlist));
+  if (state.fingerprintEnabled && state.fingerprintAuto) await runAutomatic("Fingerprint sync", "Navigation committed", () => downloadFingerprint(false, "Navigation committed"), parseDomainAllowlist(config.domainAllowlist));
   if (state.fingerprintEnabled) await applyCachedFingerprint(tabId).catch(() => {});
-  if (state.cookieEnabled && state.cookieAuto) await runAutomatic("Cookie bidirectional check", () => syncCookiesBidirectional(), parseDomainAllowlist(config.domainAllowlist));
+  if (state.cookieEnabled && state.cookieAuto) await runAutomatic("Cookie bidirectional check", "Navigation committed", () => syncCookiesBidirectional("Navigation committed"), parseDomainAllowlist(config.domainAllowlist));
 });
 
-chrome.cookies.onChanged.addListener(({ cookie }) => {
+chrome.cookies.onChanged.addListener(({ cookie, cause, removed }) => {
   if (internalCookieWrites || Date.now() < suppressCookieEventsUntil) return;
   Promise.all([chrome.storage.sync.get(DEFAULTS), chrome.storage.local.get(STATE_DEFAULTS)]).then(([config, state]) => {
     if (!state.cookieEnabled || !state.cookieAuto || !domainAllowed(cookie.domain, config.domainAllowlist)) return;
     pendingCookieDomains.add(cookie.domain);
+    pendingCookieCauses.add(`${removed ? "Cookie removed" : "Cookie changed"}: ${cookie.domain} (${cause})`);
     clearTimeout(cookieUploadTimer);
     cookieUploadTimer = setTimeout(() => {
       const domains = [...pendingCookieDomains];
+      const course = [...pendingCookieCauses].join("; ");
       pendingCookieDomains.clear();
-      runAutomatic("Cookie change upload", () => uploadCookies(false, domains), domains);
+      pendingCookieCauses.clear();
+      runAutomatic("Cookie change upload", course, () => uploadCookies(false, domains, course), domains);
     }, 800);
   });
 });
@@ -70,8 +74,9 @@ chrome.alarms.onAlarm.addListener(async ({ name }) => {
   const config = await chrome.storage.sync.get(DEFAULTS);
   const hasAllowedTab = tabs.some((tab) => /^https?:/i.test(tab.url || "") && domainAllowed(new URL(tab.url).hostname, config.domainAllowlist));
   if (!hasAllowedTab) return;
-  if (state.fingerprintEnabled && state.fingerprintAuto) await runAutomatic("Fingerprint poll", () => downloadFingerprint(false), parseDomainAllowlist(config.domainAllowlist));
-  if (state.cookieEnabled && state.cookieAuto) await runAutomatic("Cookie poll", () => syncCookiesBidirectional(), parseDomainAllowlist(config.domainAllowlist));
+  const course = `Scheduled poll (${Math.max(30, Number(config.autoSyncIntervalSeconds) || 60)}s)`;
+  if (state.fingerprintEnabled && state.fingerprintAuto) await runAutomatic("Fingerprint poll", course, () => downloadFingerprint(false, course), parseDomainAllowlist(config.domainAllowlist));
+  if (state.cookieEnabled && state.cookieAuto) await runAutomatic("Cookie poll", course, () => syncCookiesBidirectional(course), parseDomainAllowlist(config.domainAllowlist));
 });
 
 async function handleMessage(message) {
@@ -85,7 +90,7 @@ async function handleMessage(message) {
     case "clearCache": return clearCache(message.feature);
     case "getLogs": return getLogs();
     case "clearLogs": return clearLogs();
-    case "settingsSaved": await appendLog({ mode: "MANUAL", action: "Save settings" }); return { ok: true };
+    case "settingsSaved": await appendLog({ mode: "MANUAL", action: "Save settings", course: "Options save button" }); return { ok: true };
     case "testWebdav": return testWebdav();
     default: throw new Error("未知操作");
   }
@@ -175,7 +180,7 @@ async function captureActualFingerprint() {
   throw new Error("请先打开一个普通 HTTP/HTTPS 页面以读取浏览器实际指纹");
 }
 
-async function uploadFingerprint(manual) {
+async function uploadFingerprint(manual, course = manual ? "Popup upload button" : "Automatic trigger") {
   const config = await settings();
   const fingerprint = await captureActualFingerprint();
   const payload = { schemaVersion: 2, updatedAt: new Date().toISOString(), fingerprint };
@@ -183,15 +188,15 @@ async function uploadFingerprint(manual) {
   await chrome.storage.local.set({ cachedFingerprint: payload, fingerprintLastUploadAt: new Date().toISOString() });
   const { fingerprintEnabled } = await chrome.storage.local.get(STATE_DEFAULTS);
   if (fingerprintEnabled) await applyFingerprintToAllowedTabs(fingerprint);
-  await appendLog({ mode: manual ? "MANUAL" : "AUTO", action: "Fingerprint upload", domains: parseDomainAllowlist(config.domainAllowlist), detail: "Actual fingerprint -> remote and local cache" });
+  await appendLog({ mode: manual ? "MANUAL" : "AUTO", action: "Fingerprint upload", course, domains: parseDomainAllowlist(config.domainAllowlist), detail: "Actual fingerprint -> remote and local cache" });
   return { ok: true, message: manual ? "实际指纹已上载并写入本地缓存" : "实际指纹已自动上载" };
 }
 
-async function downloadFingerprint(manual) {
+async function downloadFingerprint(manual, course = manual ? "Popup sync button" : "Automatic trigger") {
   const config = await settings();
   const payload = await getJson(joinUrl(config.webdavUrl, config.fingerprintFile), !manual);
   if (!payload) {
-    await appendLog({ level: "WARN", mode: manual ? "MANUAL" : "AUTO", action: "Fingerprint sync", domains: parseDomainAllowlist(config.domainAllowlist), detail: "No remote cache" });
+    await appendLog({ level: "WARN", mode: manual ? "MANUAL" : "AUTO", action: "Fingerprint sync", course, domains: parseDomainAllowlist(config.domainAllowlist), detail: "No remote cache" });
     return { ok: true, message: "远程暂无指纹缓存" };
   }
   const normalized = payload.schemaVersion === 1 ? { schemaVersion: 2, updatedAt: payload.capturedAt || new Date(0).toISOString(), fingerprint: payload } : payload;
@@ -200,7 +205,7 @@ async function downloadFingerprint(manual) {
   await chrome.storage.local.set({ fingerprintLastSyncAt: new Date().toISOString() });
   const { fingerprintEnabled } = await chrome.storage.local.get(STATE_DEFAULTS);
   if (fingerprintEnabled) await applyFingerprintToAllowedTabs(normalized.fingerprint);
-  await appendLog({ mode: manual ? "MANUAL" : "AUTO", action: "Fingerprint sync", domains: parseDomainAllowlist(config.domainAllowlist), detail: "Remote -> local cache" });
+  await appendLog({ mode: manual ? "MANUAL" : "AUTO", action: "Fingerprint sync", course, domains: parseDomainAllowlist(config.domainAllowlist), detail: "Remote -> local cache" });
   return { ok: true, message: manual ? "远程指纹已同步到本地缓存" : "远程指纹已自动同步" };
 }
 
@@ -262,7 +267,7 @@ function comparableCookies(cookies) {
   })));
 }
 
-async function uploadCookies(manual, changedDomains = null) {
+async function uploadCookies(manual, changedDomains = null, course = manual ? "Popup upload button" : "Automatic trigger") {
   const config = await settings();
   const cookies = await allAllowedCookies(config.domainAllowlist);
   await ensureCookieDirectory(config);
@@ -279,17 +284,17 @@ async function uploadCookies(manual, changedDomains = null) {
     cache.domains[domain] = payload;
   }
   await chrome.storage.local.set({ cachedCookies: cache, cookieLastUploadAt: timestamp });
-  await appendLog({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie upload", domains: [...domains], detail: `${cookies.length} cookies; queried by allowlist` });
+  await appendLog({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie upload", course, domains: [...domains], detail: `${cookies.length} cookies; queried by allowlist` });
   return { ok: true, message: `${manual ? "已上载" : "已自动上载"} ${cookies.length} 个 Cookie，涉及 ${Object.keys(localGroups).length} 个域名` };
 }
 
-async function downloadCookies(manual) {
+async function downloadCookies(manual, course = manual ? "Popup sync button" : "Automatic trigger") {
   const config = await settings();
   const { cachedCookies, cookieEnabled } = await chrome.storage.local.get(["cachedCookies", "cookieEnabled"]);
   const cache = normalizeCookieCache(cachedCookies);
   const remoteDomains = await listRemoteCookieDomains(config);
   if (!remoteDomains.length) {
-    await appendLog({ level: "WARN", mode: manual ? "MANUAL" : "AUTO", action: "Cookie sync check", domains: parseDomainAllowlist(config.domainAllowlist), detail: "No remote files matching allowlist" });
+    await appendLog({ level: "WARN", mode: manual ? "MANUAL" : "AUTO", action: "Cookie sync check", course, domains: parseDomainAllowlist(config.domainAllowlist), detail: "No remote files matching allowlist" });
     return { ok: true, message: "远程暂无匹配白名单的 Cookie 缓存" };
   }
   let adopted = 0;
@@ -306,7 +311,7 @@ async function downloadCookies(manual) {
     adoptedDomains.push(domain);
   }
   if (!adopted) {
-    await appendLog({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie sync check", domains: remoteDomains, detail: "Local cache is up to date" });
+    await appendLog({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie sync check", course, domains: remoteDomains, detail: "Local cache is up to date" });
     return { ok: true, message: "本地已是最新 Cookie" };
   }
   await chrome.storage.local.set({ cookieLastSyncAt: new Date().toISOString() });
@@ -314,10 +319,10 @@ async function downloadCookies(manual) {
   const cookieList = cachedCookieList(cache, config.domainAllowlist);
   if (cookieEnabled) {
     const applied = await replaceAllowedCookies(cookieList, config.domainAllowlist);
-    await appendLog({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie sync and apply", domains: adoptedDomains, detail: `${applied} cookies applied` });
+    await appendLog({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie sync and apply", course, domains: adoptedDomains, detail: `${applied} cookies applied` });
     return { ok: true, message: `已同步 ${adopted} 个域名，并写入 ${applied} 个 Cookie` };
   }
-  await appendLog({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie sync to cache", domains: adoptedDomains, detail: "Master switch off; browser cookies unchanged" });
+  await appendLog({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie sync to cache", course, domains: adoptedDomains, detail: "Master switch off; browser cookies unchanged" });
   return { ok: true, message: `已同步 ${adopted} 个域名到本地缓存；总开关关闭，未写入浏览器` };
 }
 
@@ -358,9 +363,9 @@ async function removeCookie(cookie) {
   await chrome.cookies.remove({ url, name: cookie.name, storeId: cookie.storeId });
 }
 
-async function syncCookiesBidirectional() {
+async function syncCookiesBidirectional(course = "Automatic trigger") {
   const config = await settings();
-  await downloadCookies(false);
+  await downloadCookies(false, course);
   const current = await allAllowedCookies(config.domainAllowlist);
   const { cachedCookies } = await chrome.storage.local.get("cachedCookies");
   const cached = cachedCookieList(cachedCookies, config.domainAllowlist);
@@ -369,7 +374,7 @@ async function syncCookiesBidirectional() {
     const cachedGroups = groupCookiesByDomain(cached);
     const changedDomains = [...new Set([...Object.keys(currentGroups), ...Object.keys(cachedGroups)])]
       .filter((domain) => comparableCookies(currentGroups[domain] || []) !== comparableCookies(cachedGroups[domain] || []));
-    return uploadCookies(false, changedDomains);
+    return uploadCookies(false, changedDomains, course);
   }
   return { ok: true, message: "Cookie 已是最新状态" };
 }
@@ -384,7 +389,7 @@ async function setFeatureState(feature, key, value) {
     else {
       const { cachedFingerprint } = await chrome.storage.local.get("cachedFingerprint");
       if (cachedFingerprint?.fingerprint) await applyFingerprintToAllowedTabs(cachedFingerprint.fingerprint);
-      else await downloadFingerprint(false);
+      else await downloadFingerprint(true, "Master switch enabled; cache missing");
     }
   }
   if (feature === "cookie" && key === "enabled") {
@@ -394,13 +399,13 @@ async function setFeatureState(feature, key, value) {
       await chrome.storage.local.set({ cookieBackup: backup });
       const { cachedCookies } = await chrome.storage.local.get("cachedCookies");
       if (cachedCookies) await replaceAllowedCookies(cachedCookieList(cachedCookies, config.domainAllowlist), config.domainAllowlist);
-      else await downloadCookies(false);
+      else await downloadCookies(true, "Master switch enabled; cache missing");
     } else {
       const { cookieBackup } = await chrome.storage.local.get("cookieBackup");
       await replaceAllowedCookies(cookieBackup || [], config.domainAllowlist);
     }
   }
-  await appendLog({ mode: "MANUAL", action: `${feature === "fingerprint" ? "Fingerprint" : "Cookie"} ${key === "enabled" ? "master switch" : "automatic option"}`, detail: value ? "Enabled" : "Disabled" });
+  await appendLog({ mode: "MANUAL", action: `${feature === "fingerprint" ? "Fingerprint" : "Cookie"} ${key === "enabled" ? "master switch" : "automatic option"}`, course: "Popup switch", detail: value ? "Enabled" : "Disabled" });
   return { ok: true, message: "设置已更新" };
 }
 
@@ -464,12 +469,12 @@ async function getStatus() {
 async function clearCache(feature) {
   if (feature === "fingerprint") {
     await chrome.storage.local.remove(["cachedFingerprint", "fingerprintLastSyncAt", "fingerprintLastUploadAt"]);
-    await appendLog({ mode: "MANUAL", action: "Clear fingerprint cache" });
+    await appendLog({ mode: "MANUAL", action: "Clear fingerprint cache", course: "Popup cache link" });
     return { ok: true, message: "指纹缓存已清空；当前已打开页面不会立即变更" };
   }
   if (feature === "cookie") {
     await chrome.storage.local.remove(["cachedCookies", "cookieLastSyncAt", "cookieLastUploadAt"]);
-    await appendLog({ mode: "MANUAL", action: "Clear Cookie cache" });
+    await appendLog({ mode: "MANUAL", action: "Clear Cookie cache", course: "Popup cache link" });
     return { ok: true, message: "Cookie 共享缓存已清空；当前浏览器 Cookie 未被改动" };
   }
   throw new Error("未知缓存类型");
@@ -478,7 +483,7 @@ async function clearCache(feature) {
 async function testWebdav() {
   const config = await settings();
   await webdavRequest("PROPFIND", config.webdavUrl);
-  await appendLog({ mode: "MANUAL", action: "WebDAV test", detail: "Connection successful" });
+  await appendLog({ mode: "MANUAL", action: "WebDAV test", course: "Options test button", detail: "Connection successful" });
   return { ok: true, message: "WebDAV 连接成功" };
 }
 
@@ -487,16 +492,16 @@ function appendLog(entry) {
     const { activityLogs = [] } = await chrome.storage.local.get("activityLogs");
     activityLogs.push({ id: crypto.randomUUID(), time: new Date().toISOString(), ok: entry.ok !== false,
       level: entry.level || (entry.ok === false ? "ERROR" : "INFO"), mode: entry.mode || "SYSTEM", action: entry.action || "Operation",
-      domains: [...new Set(entry.domains || [])], detail: entry.detail || "" });
+      course: entry.course || "—", domains: [...new Set(entry.domains || [])], detail: entry.detail || "" });
     await chrome.storage.local.set({ activityLogs: activityLogs.slice(-300) });
   }).catch(() => {});
   return logQueue;
 }
 
-async function runAutomatic(action, operation, domains = []) {
+async function runAutomatic(action, course, operation, domains = []) {
   try { return await operation(); }
   catch (error) {
-    await appendLog({ level: "ERROR", mode: "AUTO", action, domains, detail: errorLogDetail(error), ok: false });
+    await appendLog({ level: "ERROR", mode: "AUTO", action, course, domains, detail: errorLogDetail(error), ok: false });
     return null;
   }
 }
