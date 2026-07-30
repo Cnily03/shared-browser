@@ -59,15 +59,30 @@ document.querySelectorAll("input[data-feature]").forEach((input) => input.addEve
   finally { busy(false); }
 }));
 document.querySelectorAll("button[data-clear-cache]").forEach((button) => button.addEventListener("click", async () => {
-  if (!confirm(`确定清空${button.dataset.clearCache === "fingerprint" ? "指纹" : "Cookie"}本地缓存？`)) return;
+  const now = Date.now();
+  if (Number(button.dataset.armedUntil || 0) <= now) {
+    document.querySelectorAll("button[data-clear-cache]").forEach(disarmCacheButton);
+    button.dataset.armedUntil = String(now + 3000);
+    button.classList.add("cache-armed");
+    setTimeout(() => {
+      if (Number(button.dataset.armedUntil || 0) <= Date.now()) disarmCacheButton(button);
+    }, 3050);
+    return;
+  }
   busy(true);
   try {
     const result = await chrome.runtime.sendMessage({ type: "clearCache", feature: button.dataset.clearCache });
     if (!result?.ok) throw new Error(result?.error || "清空失败");
     show(result.message);
+    disarmCacheButton(button);
     await refresh();
   } catch (error) { show(error.message, "error"); }
   finally { busy(false); }
 }));
+
+function disarmCacheButton(button) {
+  button.classList.remove("cache-armed");
+  delete button.dataset.armedUntil;
+}
 document.querySelector("#options").addEventListener("click", () => chrome.runtime.openOptionsPage());
 refresh().catch((error) => { state.textContent = error.message; });

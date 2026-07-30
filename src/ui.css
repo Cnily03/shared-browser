@@ -45,6 +45,10 @@ button:disabled { cursor: wait; opacity: .55; }
 .popup footer > div { display: flex; align-items: center; gap: 5px; }
 .popup footer button { padding: 2px 3px; border: 0; color: #52647f; background: transparent; cursor: pointer; text-decoration: underline; text-decoration-color: #c7ced8; text-underline-offset: 3px; }
 .popup footer button:hover { color: #b42318; text-decoration-color: #e2a6a0; }
+.cache-confirm { display: none; }
+.popup footer button.cache-armed { color: #b42318; text-decoration-color: #e2a6a0; }
+.popup footer button.cache-armed .cache-state { display: none; }
+.popup footer button.cache-armed .cache-confirm { display: inline; }
 .version-label { color: #929aaa; font-size: 10px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .options { padding: 36px 18px 56px; background: #f4f6f9; }
 .settings-card { max-width: 760px; margin: auto; border: 1px solid #dfe4ec; border-radius: 10px; background: #fff; overflow: hidden; }
