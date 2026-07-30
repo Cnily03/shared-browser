@@ -104,6 +104,8 @@ async function handleMessage(message) {
     case "downloadFingerprint": return downloadFingerprint(true);
     case "uploadCookies": return uploadCookies(true);
     case "downloadCookies": return downloadCookies(true);
+    case "uploadAllowlistFile": return uploadAllowlistFile(message.config, message.content);
+    case "downloadAllowlistFile": return downloadAllowlistFile(message.config);
     case "clearCache": return clearCache(message.feature);
     case "getLogs": return getLogs();
     case "clearLogs": return clearLogs();
@@ -119,12 +121,12 @@ async function settings() {
   return value;
 }
 
-async function webdavRequest(method, url, body, allowMissing = false, extraHeaders = {}) {
-  const config = await settings();
+async function webdavRequest(method, url, body, allowMissing = false, extraHeaders = {}, configOverride = null) {
+  const config = configOverride || await settings();
   const headers = { ...extraHeaders };
   const auth = basicAuth(config.username, config.password);
   if (auth) headers.Authorization = auth;
-  if (body !== undefined) headers["Content-Type"] = "application/json; charset=utf-8";
+  if (body !== undefined && !headers["Content-Type"]) headers["Content-Type"] = "application/json; charset=utf-8";
   const response = await fetch(url, { method, headers, body, cache: "no-store" });
   if (allowMissing && response.status === 404) return null;
   if (!response.ok) throw new Error(`WebDAV ${method} 失败：HTTP ${response.status}`);
@@ -136,6 +138,41 @@ async function getJson(url, allowMissing = false) {
   const response = await webdavRequest("GET", url, undefined, allowMissing);
   if (!response) return null;
   try { return await response.json(); } catch { throw new Error("远程文件不是有效 JSON"); }
+}
+
+function allowlistTransferConfig(value) {
+  const config = {
+    webdavUrl: String(value?.webdavUrl || "").trim().replace(/\/+$/, ""),
+    username: String(value?.username || ""),
+    password: String(value?.password || ""),
+    allowlistFile: String(value?.allowlistFile || "").trim()
+  };
+  if (!config.webdavUrl) throw new Error("请先填写 WebDAV 地址");
+  const parsed = new URL(config.webdavUrl);
+  if (!/^https?:$/.test(parsed.protocol)) throw new Error("WebDAV 地址必须使用 HTTP 或 HTTPS");
+  if (!config.allowlistFile) throw new Error("请先填写白名单文件路径");
+  return config;
+}
+
+async function uploadAllowlistFile(configValue, content) {
+  const config = allowlistTransferConfig(configValue);
+  const text = String(content ?? "");
+  await webdavRequest("PUT", joinUrl(config.webdavUrl, config.allowlistFile), text, false,
+    { "Content-Type": "text/plain; charset=utf-8" }, config);
+  const domains = parseDomainAllowlist(text);
+  await ActivityLogger.info({ mode: "MANUAL", action: "Allowlist Upload", reason: "Options upload button", domains,
+    detail: `${domains.length} rules uploaded to ${config.allowlistFile}` });
+  return { ok: true, message: "白名单已上传" };
+}
+
+async function downloadAllowlistFile(configValue) {
+  const config = allowlistTransferConfig(configValue);
+  const response = await webdavRequest("GET", joinUrl(config.webdavUrl, config.allowlistFile), undefined, false, {}, config);
+  const content = (await response.text()).replace(/^\uFEFF/, "");
+  const domains = parseDomainAllowlist(content);
+  await ActivityLogger.info({ mode: "MANUAL", action: "Allowlist Fetch", reason: "Options download button", domains,
+    detail: `${domains.length} rules fetched from ${config.allowlistFile}` });
+  return { ok: true, message: "白名单已下载，请确认后保存设置", content };
 }
 
 async function ensureCookieDirectory(config) {
@@ -626,7 +663,8 @@ function errorLogDetail(error) {
 
 function messageOperation(type) {
   return ({ uploadFingerprint: "Fingerprint Upload", downloadFingerprint: "Fingerprint Fetch", uploadCookies: "Cookie Upload",
-    downloadCookies: "Cookie Fetch", setFeatureState: "Update feature state", clearCache: "Clear cache",
+    downloadCookies: "Cookie Fetch", uploadAllowlistFile: "Allowlist Upload", downloadAllowlistFile: "Allowlist Fetch",
+    setFeatureState: "Update feature state", clearCache: "Clear cache",
     testWebdav: "WebDAV test", settingsSaved: "Save settings", clearLogs: "Clear logs", getLogs: "Read logs" })[type] || type || "Unknown operation";
 }
 

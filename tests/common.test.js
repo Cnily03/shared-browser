@@ -4,6 +4,10 @@ require("../src/common.js");
 
 const { joinUrl, cookieFileName, cookieKey, domainAllowed, parseDomainAllowlist, cookieSetDetails } = global.SharedBrowser;
 
+test("白名单远程文件具有默认路径", () => {
+  assert.equal(global.SharedBrowser.DEFAULTS.allowlistFile, "allowlist.txt");
+});
+
 test("拼接并编码 WebDAV 路径", () => {
   assert.equal(joinUrl("https://dav.test/base/", "cookies", "a b.json"), "https://dav.test/base/cookies/a%20b.json");
 });

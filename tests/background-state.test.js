@@ -16,7 +16,7 @@ function readStorage(store, keys) {
   return Object.fromEntries(Object.entries(keys).map(([key, fallback]) => [key, Object.hasOwn(store, key) ? store[key] : fallback]));
 }
 
-function loadBackground(initialLocal = {}) {
+function loadBackground(initialLocal = {}, fetchImpl = fetch) {
   const local = { ...initialLocal };
   const sync = { domainAllowlist: ".example.com", autoSyncIntervalSeconds: 60 };
   const jar = [{ name: "session", value: "local", domain: ".example.com", path: "/", secure: true, httpOnly: true, storeId: "0" }];
@@ -53,7 +53,7 @@ function loadBackground(initialLocal = {}) {
     alarms: { onAlarm: eventTarget(), async clear() {}, async create() {} }
   };
   const context = vm.createContext({
-    chrome, console, URL, TextEncoder, btoa, crypto, fetch, setTimeout, clearTimeout
+    chrome, console, URL, TextEncoder, btoa, crypto, fetch: fetchImpl, setTimeout, clearTimeout
   });
   context.importScripts = (...files) => {
     for (const file of files) vm.runInContext(fs.readFileSync(path.join(root, "src", file), "utf8"), context, { filename: file });
@@ -107,4 +107,34 @@ test("自动选项已开启时，打开总开关会立即执行一次远程操�
   vm.runInContext("downloadFingerprint = async (_manual, reason) => { recordFingerprintReason(reason); return { ok: true }; }", fingerprint.context);
   await fingerprint.context.setFeatureState("fingerprint", "enabled", true);
   assert.deepEqual(fingerprintReasons, ["Master switch enabled; automatic option enabled"]);
+});
+
+test("白名单文件可通过当前 WebDAV 表单配置上传和下载", async () => {
+  const requests = [];
+  const fetchImpl = async (url, options) => {
+    requests.push({ url, options });
+    return {
+      ok: true,
+      status: 200,
+      async text() { return ".remote.example.com\nremote.example.org\n"; }
+    };
+  };
+  const { context } = loadBackground({}, fetchImpl);
+  const config = {
+    webdavUrl: "https://dav.example.com/shared-browser/",
+    username: "user",
+    password: "pass",
+    allowlistFile: "config/allowlist.txt"
+  };
+
+  const upload = await context.uploadAllowlistFile(config, ".local.example.com\n");
+  assert.equal(upload.ok, true);
+  assert.equal(requests[0].url, "https://dav.example.com/shared-browser/config/allowlist.txt");
+  assert.equal(requests[0].options.method, "PUT");
+  assert.equal(requests[0].options.body, ".local.example.com\n");
+  assert.equal(requests[0].options.headers["Content-Type"], "text/plain; charset=utf-8");
+
+  const download = await context.downloadAllowlistFile(config);
+  assert.equal(requests[1].options.method, "GET");
+  assert.equal(download.content, ".remote.example.com\nremote.example.org\n");
 });

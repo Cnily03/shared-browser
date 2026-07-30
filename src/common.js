@@ -7,6 +7,7 @@
     password: "",
     fingerprintFile: "fingerprint.json",
     cookieDirectory: "cookies",
+    allowlistFile: "allowlist.txt",
     domainAllowlist: "",
     autoSyncIntervalSeconds: 60
   });
