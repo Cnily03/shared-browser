@@ -99,6 +99,12 @@ chrome.alarms.onAlarm.addListener(async ({ name }) => {
 async function handleMessage(message) {
   switch (message?.type) {
     case "getStatus": return getStatus();
+    case "captureActualFingerprintDetails": {
+      const fingerprint = await captureActualFingerprint();
+      await ActivityLogger.info({ mode: "MANUAL", action: "Fingerprint Capture", reason: "Popup copy button",
+        detail: `Actual local fingerprint; FingerprintJS components: ${fingerprintComponentCount(fingerprint)}` });
+      return { ok: true, fingerprint };
+    }
     case "setFeatureState": return setFeatureState(message.feature, message.key, Boolean(message.value));
     case "uploadFingerprint": return uploadFingerprint(true);
     case "downloadFingerprint": return downloadFingerprint(true);
@@ -686,6 +692,7 @@ function errorLogDetail(error) {
 
 function messageOperation(type) {
   const operation = ({ uploadFingerprint: "Fingerprint Upload", downloadFingerprint: "Fingerprint Fetch", uploadCookies: "Cookie Upload",
+    captureActualFingerprintDetails: "Fingerprint Capture",
     downloadCookies: "Cookie Fetch", uploadAllowlist: "Allowlist Upload", uploadAllowlistFile: "Allowlist Upload",
     downloadAllowlist: "Allowlist Fetch", downloadAllowlistFile: "Allowlist Fetch",
     setFeatureState: "Update feature state", clearCache: "Clear cache",

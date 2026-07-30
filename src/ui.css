@@ -6,6 +6,12 @@ button, input, textarea { font: inherit; }
 .popup header { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 14px; border-bottom: 1px solid #e7eaf0; background: #fafbfc; }
 h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.2px; }
 .popup header span { display: block; margin-top: 3px; color: #7a8496; font-size: 11px; }
+.popup-header-actions { display: flex; align-items: center; gap: 7px; }
+.header-icon-button { display: grid; place-items: center; width: 31px; height: 31px; padding: 0; border: 1px solid #dce1e9; border-radius: 6px; color: #59677c; background: #fff; cursor: pointer; transition: color .16s ease, border-color .16s ease, background .16s ease; }
+.header-icon-button:hover:not(:disabled) { border-color: #aab5c5; color: #344056; background: #f7f9fc; }
+.header-icon-button:disabled { cursor: wait; opacity: .55; }
+.header-icon-button.is-copied { border-color: #9fd5bf; color: #16825d; background: #f2faf6; }
+.header-icon-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .link-button { padding: 6px 9px; border: 1px solid #dce1e9; border-radius: 6px; color: #4f5b70; background: #fff; cursor: pointer; }
 .popup main { padding: 0 20px; }
 .feature { padding: 18px 0; border-bottom: 1px solid #e7eaf0; }

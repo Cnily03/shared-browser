@@ -1,6 +1,8 @@
 const state = document.querySelector("#state");
 const toast = new ToastManager();
+const copyActualFingerprintButton = document.querySelector("#copyActualFingerprint");
 const controls = [...document.querySelectorAll("button[data-action], button[data-clear-cache], input[data-feature]")];
+let copiedFingerprintTimer;
 document.querySelector("#popupVersion").textContent = `v${chrome.runtime.getManifest().version}`;
 
 function busy(value) { controls.forEach((control) => { control.disabled = value; }); }
@@ -100,5 +102,21 @@ function disarmCacheButton(button) {
   button.classList.remove("cache-armed");
   delete button.dataset.armedUntil;
 }
+copyActualFingerprintButton.addEventListener("click", async () => {
+  copyActualFingerprintButton.disabled = true;
+  copyActualFingerprintButton.classList.remove("is-copied");
+  clearTimeout(copiedFingerprintTimer);
+  try {
+    const result = await chrome.runtime.sendMessage({ type: "captureActualFingerprintDetails" });
+    if (!result?.ok || !result.fingerprint) throw new Error(result?.error || "实际浏览器指纹采集失败");
+    await navigator.clipboard.writeText(JSON.stringify(result.fingerprint, null, 2));
+    copyActualFingerprintButton.classList.add("is-copied");
+    copiedFingerprintTimer = setTimeout(() => copyActualFingerprintButton.classList.remove("is-copied"), 1000);
+  } catch (error) {
+    toast.error(error.message);
+  } finally {
+    copyActualFingerprintButton.disabled = false;
+  }
+});
 document.querySelector("#options").addEventListener("click", () => chrome.runtime.openOptionsPage());
 refresh().catch((error) => { state.textContent = "状态不可用"; toast.error(error.message); });
