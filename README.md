@@ -15,6 +15,7 @@ Chrome Manifest V3 扩展，通过 WebDAV 在全局域名白名单内共享浏�
 扩展在本地保留指纹和 Cookie 缓存。关闭功能开关不会删除缓存，再次开启时会继续使用缓存。
 弹窗会分别显示最近一次成功 Fetch 和 Upload 的时间。底部的“指纹已就绪”和“Cookie 已就绪”可点击清空对应缓存；清空缓存不会立即改动当前页面或浏览器 Cookie。
 Popup 标题栏的指纹图标可采集并复制当前浏览器未被覆盖的实际指纹 JSON，操作不受指纹总开关状态影响。采集期间按钮会被禁用，复制成功后切换为绿色勾选图标并持续 1.5 秒。
+Popup 与 Options 中处于绿色成功或自动状态的控件在 hover 时继续使用绿色交互色，不会退回默认的灰色或蓝色状态。
 
 设置页包含本次浏览器启动期间的英文活动日志，按 `Time / Level / Mode / Operation / Domains / Reason / Details` 分列展示。`Reason` 会说明 Popup 按钮、导航提交、定时轮询、Cookie change 事件、缓存缺失或 Options 操作等具体触发原因。日志最多保留 300 条，浏览器重新启动时自动清空，也可在设置页手动刷新或清空。
 日志的 `Domains` 只显示实际发生数据变化的 Cookie Domain。Scheduled Fetch 发现变化时同样显示变化 Domain，没有发现变化时显示 `—`；指纹这种全局对象和未命中远程文件时也显示 `—`。Cookie Upload 仅列出最终检测为有变化或远程缺失的 Domain，Cookie Fetch 仅列出内容真正变化的 Domain。最后一列命名为 `Details`，Cookie Fetch / Upload 会显示 `Added / Removed / Updated` 数量。

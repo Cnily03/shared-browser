@@ -11,6 +11,7 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.2px; }
 .header-icon-button:hover:not(:disabled) { border-color: #aab5c5; color: #344056; background: #f7f9fc; }
 .header-icon-button:disabled { cursor: wait; opacity: .55; }
 .header-icon-button.is-copied { border-color: #9fd5bf; color: #16825d; background: #f2faf6; }
+.header-icon-button.is-copied:hover:not(:disabled) { border-color: #82c9ac; color: #147352; background: #eaf7f1; }
 .header-icon-button svg { grid-area: 1 / 1; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .header-icon-button .copy-success-icon { display: none; stroke-width: 2.2; }
 .header-icon-button.is-copied .copy-fingerprint-icon { display: none; }
@@ -48,6 +49,7 @@ button.secondary { color: #3f5f9d; background: #fff; }
 .auto-dot { width: 7px; height: 7px; border-radius: 50%; background: #24b47e; opacity: 0; }
 .feature.auto-active button[data-auto-direction] .auto-dot { opacity: 1; animation: online-pulse 1.8s ease-out infinite; }
 .feature.auto-active button[data-auto-direction] { border-color: #33a77b; color: #16825d; background: #f1faf6; font-weight: 400; }
+.feature.auto-active button[data-auto-direction]:hover:not(:disabled) { border-color: #28986f; color: #147352; background: #eaf7f1; }
 @keyframes online-pulse {
   0% { box-shadow: 0 0 0 0 rgba(36, 180, 126, .32); }
   100% { box-shadow: 0 0 0 5px rgba(36, 180, 126, 0); }
@@ -61,6 +63,7 @@ button:disabled { cursor: wait; opacity: .55; }
 .toast-message { min-width: 0; overflow-wrap: anywhere; }
 .toast-close { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; color: currentColor; background: transparent; cursor: pointer; opacity: .62; }
 .toast-close:hover { background: rgba(23, 32, 51, .06); opacity: 1; }
+.toast-success .toast-close:hover { background: rgba(20, 115, 82, .08); }
 .toast-leaving { pointer-events: none; animation: toast-out .14s ease-in both; }
 .toast-collapsing { height: 0 !important; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-top-width: 0; border-bottom-width: 0; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
@@ -109,6 +112,7 @@ button:disabled { cursor: wait; opacity: .55; }
 #test.is-testing .test-button-icon, #test.is-success .test-button-icon, #test.is-error .test-button-icon { display: grid; }
 #test.is-testing .test-spinner { display: block; }
 #test.is-success .test-success-icon { display: block; color: #16825d; }
+#test.is-success:hover:not(:disabled) .test-success-icon { color: #147352; }
 #test.is-error .test-error-icon { display: block; color: #b42318; }
 @keyframes test-spin { to { transform: rotate(360deg); } }
 .scope-title { align-items: center; }
