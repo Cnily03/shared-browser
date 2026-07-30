@@ -62,13 +62,13 @@ async function loadLogs() {
     const level = document.createElement("span");
     level.className = `log-level level-${String(entry.level || "INFO").toLowerCase()}`;
     level.textContent = entry.level || "INFO";
-    const course = document.createElement("span");
-    course.textContent = entry.course || "—";
     const domains = document.createElement("span");
     domains.textContent = entry.domains?.length ? entry.domains.join(", ") : "—";
+    const reason = document.createElement("span");
+    reason.textContent = entry.reason || "—";
     const details = document.createElement("span");
     details.textContent = entry.detail || "—";
-    row.append(time, level, mode, operation, course, domains, details);
+    row.append(time, level, mode, operation, domains, reason, details);
     list.append(row);
   }
 }

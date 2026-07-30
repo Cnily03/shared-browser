@@ -93,9 +93,9 @@ button:disabled { cursor: wait; opacity: .55; }
 .log-table::-webkit-scrollbar-thumb { border: 2px solid #f1f3f6; border-radius: 8px; background: #aeb8c7; }
 .log-table::-webkit-scrollbar-thumb:hover { background: #8996a8; }
 .log-table::-webkit-scrollbar-corner { background: #f1f3f6; }
-.log-header, .log-row { display: grid; grid-template-columns: 72px 45px 58px 145px 210px 155px minmax(170px, 1fr); gap: 9px; min-width: 940px; align-items: start; }
-.log-header { position: sticky; top: 0; z-index: 1; padding: 8px 11px; color: #7a8496; background: #f6f8fa; font-size: 10px; font-weight: 650; }
-.log-list { overflow: visible; border-top: 1px solid #e0e5ec; }
+.log-header, .log-row { display: grid; grid-template-columns: 72px 45px 58px 145px 155px 210px minmax(170px, 1fr); gap: 9px; min-width: 940px; align-items: start; }
+.log-header { position: sticky; top: 0; z-index: 1; padding: 8px 11px; border-bottom: 1px solid #e0e5ec; color: #7a8496; background: #f6f8fa; font-size: 10px; font-weight: 650; }
+.log-list { overflow: visible; }
 .log-row { padding: 9px 11px; border-bottom: 1px solid #edf0f4; color: #4d596c; font-size: 11px; line-height: 1.45; }
 .log-row:last-child { border-bottom: 0; }
 .log-row time { color: #8a93a3; font-variant-numeric: tabular-nums; }

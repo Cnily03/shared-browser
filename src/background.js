@@ -12,7 +12,7 @@ const ActivityLogger = {
     logQueue = logQueue.then(async () => {
       const { activityLogs = [] } = await chrome.storage.local.get("activityLogs");
       activityLogs.push({ id: crypto.randomUUID(), time: new Date().toISOString(), level, ok: level !== "ERROR" && entry.ok !== false,
-        mode: entry.mode || "SYSTEM", action: entry.action || "Operation", course: entry.course || "—",
+        mode: entry.mode || "SYSTEM", action: entry.action || "Operation", reason: entry.reason || "—",
         domains: [...new Set(entry.domains || [])], detail: entry.detail || "" });
       await chrome.storage.local.set({ activityLogs: activityLogs.slice(-300) });
     }).catch(() => {});
@@ -28,17 +28,17 @@ chrome.runtime.onInstalled.addListener(async () => {
   await chrome.storage.local.set(await chrome.storage.local.get(STATE_DEFAULTS));
   await configureAutomaticAlarm();
   await chrome.storage.local.remove("activityLogs");
-  await ActivityLogger.log("INFO", { mode: "SYSTEM", action: "Extension startup", course: "Browser lifecycle", detail: "Install or update completed" });
+  await ActivityLogger.log("INFO", { mode: "SYSTEM", action: "Extension startup", reason: "Browser lifecycle", detail: "Install or update completed" });
 });
 chrome.runtime.onStartup.addListener(async () => {
   await chrome.storage.local.remove("activityLogs");
-  await ActivityLogger.info({ mode: "SYSTEM", action: "Browser startup", course: "Browser lifecycle" });
+  await ActivityLogger.info({ mode: "SYSTEM", action: "Browser startup", reason: "Browser lifecycle" });
   await configureAutomaticAlarm();
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   handleMessage(message).then(sendResponse).catch(async (error) => {
-    await ActivityLogger.error({ mode: "MANUAL", action: messageOperation(message?.type), course: "Runtime message", detail: errorLogDetail(error) });
+    await ActivityLogger.error({ mode: "MANUAL", action: messageOperation(message?.type), reason: "Runtime message", detail: errorLogDetail(error) });
     sendResponse({ ok: false, error: error.message || String(error) });
   });
   return true;
@@ -48,11 +48,11 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   if (area === "sync" && changes.domainAllowlist) {
     await updateBackupForAllowlist(changes.domainAllowlist.oldValue || "", changes.domainAllowlist.newValue || "");
     await reconcileFingerprintAllowlist(changes.domainAllowlist.oldValue || "", changes.domainAllowlist.newValue || "");
-    await ActivityLogger.info({ mode: "MANUAL", action: "Update global allowlist", course: "Options storage change", domains: parseDomainAllowlist(changes.domainAllowlist.newValue || "") });
+    await ActivityLogger.info({ mode: "MANUAL", action: "Update global allowlist", reason: "Options storage change", domains: parseDomainAllowlist(changes.domainAllowlist.newValue || "") });
   }
   if (area === "sync" && changes.autoSyncIntervalSeconds) {
     await configureAutomaticAlarm();
-    await ActivityLogger.info({ mode: "MANUAL", action: "Update polling interval", course: "Options storage change", detail: `${changes.autoSyncIntervalSeconds.newValue} seconds` });
+    await ActivityLogger.info({ mode: "MANUAL", action: "Update polling interval", reason: "Options storage change", detail: `${changes.autoSyncIntervalSeconds.newValue} seconds` });
   }
 });
 
@@ -62,7 +62,7 @@ chrome.webNavigation.onCommitted.addListener(async ({ tabId, frameId, url }) => 
   if (!domainAllowed(new URL(url).hostname, config.domainAllowlist)) return;
   if (state.fingerprintEnabled && state.fingerprintAuto) await runAutomatic("Fingerprint Fetch & Apply", "Navigation committed", () => downloadFingerprint(false, "Navigation committed"));
   else if (state.fingerprintEnabled && await applyCachedFingerprint(tabId).catch(() => false)) {
-    await ActivityLogger.info({ mode: "AUTO", action: "Fingerprint Apply", course: "Navigation committed; cached fingerprint", domains: [new URL(url).hostname], detail: "Local cache -> page" });
+    await ActivityLogger.info({ mode: "AUTO", action: "Fingerprint Apply", reason: "Navigation committed; cached fingerprint", domains: [new URL(url).hostname], detail: "Local cache -> page" });
   }
   if (state.cookieEnabled && state.cookieAuto) await runAutomatic("Cookie Fetch / Upload check", "Navigation committed", () => syncCookiesBidirectional("Navigation committed"));
 });
@@ -76,10 +76,10 @@ chrome.cookies.onChanged.addListener(({ cookie, cause, removed }) => {
     clearTimeout(cookieUploadTimer);
     cookieUploadTimer = setTimeout(() => {
       const domains = [...pendingCookieDomains];
-      const course = [...pendingCookieCauses].join("; ");
+      const reason = [...pendingCookieCauses].join("; ");
       pendingCookieDomains.clear();
       pendingCookieCauses.clear();
-      runAutomatic("Cookie Upload", course, () => uploadCookies(false, domains, course), domains);
+      runAutomatic("Cookie Upload", reason, () => uploadCookies(false, domains, reason), domains);
     }, 800);
   });
 });
@@ -91,9 +91,9 @@ chrome.alarms.onAlarm.addListener(async ({ name }) => {
   const config = await chrome.storage.sync.get(DEFAULTS);
   const hasAllowedTab = tabs.some((tab) => /^https?:/i.test(tab.url || "") && domainAllowed(new URL(tab.url).hostname, config.domainAllowlist));
   if (!hasAllowedTab) return;
-  const course = `Scheduled poll (${Math.max(30, Number(config.autoSyncIntervalSeconds) || 60)}s)`;
-  if (state.fingerprintEnabled && state.fingerprintAuto) await runAutomatic("Fingerprint Fetch & Apply", course, () => downloadFingerprint(false, course));
-  if (state.cookieEnabled && state.cookieAuto) await runAutomatic("Cookie Fetch / Upload check", course, () => syncCookiesBidirectional(course));
+  const reason = `Scheduled poll (${Math.max(30, Number(config.autoSyncIntervalSeconds) || 60)}s)`;
+  if (state.fingerprintEnabled && state.fingerprintAuto) await runAutomatic("Fingerprint Fetch & Apply", reason, () => downloadFingerprint(false, reason));
+  if (state.cookieEnabled && state.cookieAuto) await runAutomatic("Cookie Fetch / Upload check", reason, () => syncCookiesBidirectional(reason));
 });
 
 async function handleMessage(message) {
@@ -107,7 +107,7 @@ async function handleMessage(message) {
     case "clearCache": return clearCache(message.feature);
     case "getLogs": return getLogs();
     case "clearLogs": return clearLogs();
-    case "settingsSaved": await ActivityLogger.info({ mode: "MANUAL", action: "Save settings", course: "Options save button" }); return { ok: true };
+    case "settingsSaved": await ActivityLogger.info({ mode: "MANUAL", action: "Save settings", reason: "Options save button" }); return { ok: true };
     case "testWebdav": return testWebdav();
     default: throw new Error("未知操作");
   }
@@ -197,7 +197,7 @@ async function captureActualFingerprint() {
   throw new Error("请先打开一个普通 HTTP/HTTPS 页面以读取浏览器实际指纹");
 }
 
-async function uploadFingerprint(manual, course = manual ? "Popup upload button" : "Automatic trigger") {
+async function uploadFingerprint(manual, reason = manual ? "Popup upload button" : "Automatic trigger") {
   const config = await settings();
   const fingerprint = await captureActualFingerprint();
   const payload = { schemaVersion: 2, updatedAt: new Date().toISOString(), fingerprint };
@@ -205,15 +205,15 @@ async function uploadFingerprint(manual, course = manual ? "Popup upload button"
   await chrome.storage.local.set({ cachedFingerprint: payload, fingerprintLastUploadAt: new Date().toISOString() });
   const { fingerprintEnabled } = await chrome.storage.local.get(STATE_DEFAULTS);
   if (fingerprintEnabled) await applyFingerprintToAllowedTabs(fingerprint);
-  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: fingerprintEnabled ? "Fingerprint Upload & Apply" : "Fingerprint Upload", course, detail: fingerprintEnabled ? "Actual fingerprint -> remote, cache, and allowed pages" : "Actual fingerprint -> remote and local cache" });
+  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: fingerprintEnabled ? "Fingerprint Upload & Apply" : "Fingerprint Upload", reason, detail: fingerprintEnabled ? "Actual fingerprint -> remote, cache, and allowed pages" : "Actual fingerprint -> remote and local cache" });
   return { ok: true, message: manual ? "实际指纹已上载并写入本地缓存" : "实际指纹已自动上载" };
 }
 
-async function downloadFingerprint(manual, course = manual ? "Popup Fetch button" : "Automatic trigger") {
+async function downloadFingerprint(manual, reason = manual ? "Popup Fetch button" : "Automatic trigger") {
   const config = await settings();
   const payload = await getJson(joinUrl(config.webdavUrl, config.fingerprintFile), !manual);
   if (!payload) {
-    await ActivityLogger.warn({ mode: manual ? "MANUAL" : "AUTO", action: "Fingerprint Fetch", course, detail: "No remote cache" });
+    await ActivityLogger.warn({ mode: manual ? "MANUAL" : "AUTO", action: "Fingerprint Fetch", reason, detail: "No remote cache" });
     return { ok: true, message: "远程暂无指纹缓存" };
   }
   const normalized = payload.schemaVersion === 1 ? { schemaVersion: 2, updatedAt: payload.capturedAt || new Date(0).toISOString(), fingerprint: payload } : payload;
@@ -222,7 +222,7 @@ async function downloadFingerprint(manual, course = manual ? "Popup Fetch button
   await chrome.storage.local.set({ fingerprintLastSyncAt: new Date().toISOString() });
   const { fingerprintEnabled } = await chrome.storage.local.get(STATE_DEFAULTS);
   if (fingerprintEnabled) await applyFingerprintToAllowedTabs(normalized.fingerprint);
-  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: fingerprintEnabled ? "Fingerprint Fetch & Apply" : "Fingerprint Fetch", course, detail: fingerprintEnabled ? "Remote -> cache -> allowed pages" : "Remote -> local cache" });
+  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: fingerprintEnabled ? "Fingerprint Fetch & Apply" : "Fingerprint Fetch", reason, detail: fingerprintEnabled ? "Remote -> cache -> allowed pages" : "Remote -> local cache" });
   return { ok: true, message: fingerprintEnabled ? "远程指纹已载入并应用" : "远程指纹已载入本地缓存" };
 }
 
@@ -304,7 +304,7 @@ function cookieDiffDetail(diff, suffix = "") {
   return `Added: ${diff.added}; Removed: ${diff.removed}; Updated: ${diff.updated}${suffix ? `; ${suffix}` : ""}`;
 }
 
-async function uploadCookies(manual, changedDomains = null, course = manual ? "Popup upload button" : "Automatic trigger") {
+async function uploadCookies(manual, changedDomains = null, reason = manual ? "Popup upload button" : "Automatic trigger") {
   const config = await settings();
   const cookies = await allAllowedCookies(config.domainAllowlist);
   await ensureCookieDirectory(config);
@@ -329,18 +329,18 @@ async function uploadCookies(manual, changedDomains = null, course = manual ? "P
     cache.domains[domain] = payload;
   }
   await chrome.storage.local.set({ cachedCookies: cache, cookieLastUploadAt: timestamp });
-  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Upload", course, domains: changedDomainsForLog,
+  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Upload", reason, domains: changedDomainsForLog,
     detail: cookieDiffDetail(uploadDiff, `${cookies.length} cookies inspected`) });
   return { ok: true, message: `${manual ? "已上载" : "已自动上载"} ${cookies.length} 个 Cookie，涉及 ${Object.keys(localGroups).length} 个域名` };
 }
 
-async function downloadCookies(manual, course = manual ? "Popup Fetch button" : "Automatic trigger") {
+async function downloadCookies(manual, reason = manual ? "Popup Fetch button" : "Automatic trigger") {
   const config = await settings();
   const { cachedCookies, cookieEnabled } = await chrome.storage.local.get(["cachedCookies", "cookieEnabled"]);
   const cache = normalizeCookieCache(cachedCookies);
   const remoteDomains = await listRemoteCookieDomains(config);
   if (!remoteDomains.length) {
-    await ActivityLogger.warn({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", course,
+    await ActivityLogger.warn({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", reason,
       detail: cookieDiffDetail({ added: 0, removed: 0, updated: 0 }, "No remote files matching allowlist") });
     return { ok: true, message: "远程暂无匹配白名单的 Cookie 缓存" };
   }
@@ -361,7 +361,7 @@ async function downloadCookies(manual, course = manual ? "Popup Fetch button" : 
     if (diff.added || diff.removed || diff.updated) adoptedDomains.push(domain);
   }
   if (!adopted) {
-    await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", course,
+    await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", reason,
       detail: cookieDiffDetail({ added: 0, removed: 0, updated: 0 }, "Local cache is up to date") });
     return { ok: true, message: "本地已是最新 Cookie" };
   }
@@ -370,11 +370,11 @@ async function downloadCookies(manual, course = manual ? "Popup Fetch button" : 
   const cookieList = cachedCookieList(cache, config.domainAllowlist);
   if (cookieEnabled) {
     const applied = await replaceAllowedCookies(cookieList, config.domainAllowlist);
-    await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch & Apply", course, domains: adoptedDomains,
+    await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch & Apply", reason, domains: adoptedDomains,
       detail: cookieDiffDetail(fetchDiff, `${applied} cookies applied`) });
     return { ok: true, message: `已载入 ${adopted} 个域名，并应用 ${applied} 个 Cookie` };
   }
-  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", course, domains: adoptedDomains,
+  await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", reason, domains: adoptedDomains,
     detail: cookieDiffDetail(fetchDiff, "Fetched to cache; master switch off") });
   return { ok: true, message: `已载入 ${adopted} 个域名到本地缓存；未改动浏览器 Cookie` };
 }
@@ -416,9 +416,9 @@ async function removeCookie(cookie) {
   await chrome.cookies.remove({ url, name: cookie.name, storeId: cookie.storeId });
 }
 
-async function syncCookiesBidirectional(course = "Automatic trigger") {
+async function syncCookiesBidirectional(reason = "Automatic trigger") {
   const config = await settings();
-  await downloadCookies(false, course);
+  await downloadCookies(false, reason);
   const current = await allAllowedCookies(config.domainAllowlist);
   const { cachedCookies } = await chrome.storage.local.get("cachedCookies");
   const cached = cachedCookieList(cachedCookies, config.domainAllowlist);
@@ -427,7 +427,7 @@ async function syncCookiesBidirectional(course = "Automatic trigger") {
     const cachedGroups = groupCookiesByDomain(cached);
     const changedDomains = [...new Set([...Object.keys(currentGroups), ...Object.keys(cachedGroups)])]
       .filter((domain) => comparableCookies(currentGroups[domain] || []) !== comparableCookies(cachedGroups[domain] || []));
-    return uploadCookies(false, changedDomains, course);
+    return uploadCookies(false, changedDomains, reason);
   }
   return { ok: true, message: "Cookie 已是最新状态" };
 }
@@ -440,13 +440,13 @@ async function setFeatureState(feature, key, value) {
   if (feature === "fingerprint" && key === "enabled") {
     if (!value) {
       await clearFingerprintFromTabs();
-      await ActivityLogger.info({ mode: "MANUAL", action: "Fingerprint Restore", course: "Master switch disabled", detail: "Original page-visible fingerprint restored" });
+      await ActivityLogger.info({ mode: "MANUAL", action: "Fingerprint Restore", reason: "Master switch disabled", detail: "Original page-visible fingerprint restored" });
     }
     else {
       const { cachedFingerprint } = await chrome.storage.local.get("cachedFingerprint");
       if (cachedFingerprint?.fingerprint) {
         await applyFingerprintToAllowedTabs(cachedFingerprint.fingerprint);
-        await ActivityLogger.info({ mode: "MANUAL", action: "Fingerprint Apply", course: "Master switch enabled; local cache", detail: "Local cache -> all allowed pages" });
+        await ActivityLogger.info({ mode: "MANUAL", action: "Fingerprint Apply", reason: "Master switch enabled; local cache", detail: "Local cache -> all allowed pages" });
       }
       else await downloadFingerprint(true, "Master switch enabled; cache missing");
     }
@@ -456,19 +456,19 @@ async function setFeatureState(feature, key, value) {
     if (value) {
       const backup = await allAllowedCookies(config.domainAllowlist);
       await chrome.storage.local.set({ cookieBackup: backup });
-      await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Backup", course: "Master switch enabled", domains: [...new Set(backup.map((cookie) => cookie.domain))], detail: `${backup.length} cookies backed up` });
+      await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Backup", reason: "Master switch enabled", domains: [...new Set(backup.map((cookie) => cookie.domain))], detail: `${backup.length} cookies backed up` });
       const { cachedCookies } = await chrome.storage.local.get("cachedCookies");
       if (cachedCookies) {
         const cachedList = cachedCookieList(cachedCookies, config.domainAllowlist);
         const applied = await replaceAllowedCookies(cachedList, config.domainAllowlist);
-        await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Apply", course: "Master switch enabled; local cache",
+        await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Apply", reason: "Master switch enabled; local cache",
           domains: [...new Set(cachedList.map((cookie) => cookie.domain))], detail: `${applied} cookies applied` });
       }
       else await downloadCookies(true, "Master switch enabled; cache missing");
     } else {
       const { cookieBackup } = await chrome.storage.local.get("cookieBackup");
       const applied = await replaceAllowedCookies(cookieBackup || [], config.domainAllowlist);
-      await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Restore", course: "Master switch disabled",
+      await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Restore", reason: "Master switch disabled",
         domains: [...new Set((cookieBackup || []).map((cookie) => cookie.domain))], detail: `${applied} backup cookies restored` });
     }
   }
@@ -487,7 +487,7 @@ async function updateBackupForAllowlist(oldList, newList) {
     for (const cookie of removedBackup) await chrome.cookies.set(cookieSetDetails(cookie));
   } finally { internalCookieWrites -= 1; }
   if (removedBackup.length) {
-    await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Restore", course: "Global allowlist removed domains",
+    await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Restore", reason: "Global allowlist removed domains",
       domains: [...new Set(removedBackup.map((cookie) => cookie.domain))], detail: `${removedBackup.length} cookies restored before backup removal` });
   }
   const retained = cookieBackup.filter((cookie) => domainAllowed(cookie.domain, newList));
@@ -497,7 +497,7 @@ async function updateBackupForAllowlist(oldList, newList) {
   additions.forEach((cookie) => map.set(cookieKey(cookie), cookie));
   await chrome.storage.local.set({ cookieBackup: [...map.values()] });
   if (additions.length) {
-    await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Backup", course: "Global allowlist added domains",
+    await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Backup", reason: "Global allowlist added domains",
       domains: [...new Set(additions.map((cookie) => cookie.domain))], detail: `${additions.length} cookies added to backup` });
   }
 }
@@ -543,12 +543,12 @@ async function getStatus() {
 async function clearCache(feature) {
   if (feature === "fingerprint") {
     await chrome.storage.local.remove(["cachedFingerprint", "fingerprintLastSyncAt", "fingerprintLastUploadAt"]);
-    await ActivityLogger.info({ mode: "MANUAL", action: "Clear fingerprint cache", course: "Popup cache link" });
+    await ActivityLogger.info({ mode: "MANUAL", action: "Clear fingerprint cache", reason: "Popup cache link" });
     return { ok: true, message: "指纹缓存已清空；当前已打开页面不会立即变更" };
   }
   if (feature === "cookie") {
     await chrome.storage.local.remove(["cachedCookies", "cookieLastSyncAt", "cookieLastUploadAt"]);
-    await ActivityLogger.info({ mode: "MANUAL", action: "Clear Cookie cache", course: "Popup cache link" });
+    await ActivityLogger.info({ mode: "MANUAL", action: "Clear Cookie cache", reason: "Popup cache link" });
     return { ok: true, message: "Cookie 共享缓存已清空；当前浏览器 Cookie 未被改动" };
   }
   throw new Error("未知缓存类型");
@@ -557,14 +557,14 @@ async function clearCache(feature) {
 async function testWebdav() {
   const config = await settings();
   await webdavRequest("PROPFIND", config.webdavUrl);
-  await ActivityLogger.info({ mode: "MANUAL", action: "WebDAV test", course: "Options test button", detail: "Connection successful" });
+  await ActivityLogger.info({ mode: "MANUAL", action: "WebDAV test", reason: "Options test button", detail: "Connection successful" });
   return { ok: true, message: "WebDAV 连接成功" };
 }
 
-async function runAutomatic(action, course, operation, domains = []) {
+async function runAutomatic(action, reason, operation, domains = []) {
   try { return await operation(); }
   catch (error) {
-    await ActivityLogger.error({ mode: "AUTO", action, course, domains, detail: errorLogDetail(error) });
+    await ActivityLogger.error({ mode: "AUTO", action, reason, domains, detail: errorLogDetail(error) });
     return null;
   }
 }
