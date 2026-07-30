@@ -17,8 +17,8 @@
       <label>指纹文件名<input id="fingerprintFile" required></label>
       <label>Cookie 子目录<input id="cookieDirectory" required></label>
       <label>Cookie 域名白名单
-        <textarea id="domainAllowlist" rows="7" placeholder="*.openai.com&#10;chatgpt.com" required></textarea>
-        <span class="field-help">每行一个域名。<code>*.openai.com</code> 仅匹配其子域名，<code>openai.com</code> 仅匹配该域名；留空时禁止所有 Cookie 同步。</span>
+        <textarea id="domainAllowlist" rows="7" placeholder=".openai.com&#10;chatgpt.com" required></textarea>
+        <span class="field-help">每行一个域名。<code>.openai.com</code> 匹配该域名及其所有子域名，<code>chatgpt.com</code> 仅匹配该域名；留空时禁止所有 Cookie 同步。</span>
       </label>
       <div class="row"><button type="submit">保存设置</button><button id="test" type="button" class="secondary">测试连接</button></div>
     </form>

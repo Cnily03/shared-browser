@@ -13,11 +13,12 @@ test("Cookie 文件按当前主机区分", () => {
   assert.equal(cookieFileName("http://localhost:8080"), "localhost_8080.json");
 });
 
-test("域名白名单区分精确和通配规则", () => {
-  const rules = "*.openai.com\nchatgpt.com";
+test("域名白名单区分精确和子域规则", () => {
+  const rules = ".openai.com\nchatgpt.com";
   assert.equal(domainAllowed("api.openai.com", rules), true);
-  assert.equal(domainAllowed("openai.com", rules), false);
+  assert.equal(domainAllowed("openai.com", rules), true);
   assert.equal(domainAllowed("chatgpt.com", rules), true);
+  assert.equal(domainAllowed("www.chatgpt.com", rules), false);
   assert.equal(domainAllowed("evilchatgpt.com", rules), false);
   assert.equal(domainAllowed("openai.com.evil.test", rules), false);
   assert.deepEqual(parseDomainAllowlist("a.com, b.com\n# note"), ["a.com", "b.com"]);
@@ -29,4 +30,3 @@ test("下载 Cookie 时只保留可设置字段", () => {
   assert.equal(value.domain, ".example.com");
   assert.equal(value.sameSite, "lax");
 });
-

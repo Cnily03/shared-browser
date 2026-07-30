@@ -55,11 +55,11 @@
   function domainAllowed(domain, value) {
     const hostname = String(domain || "").toLowerCase().replace(/^\./, "").replace(/\.$/, "");
     return parseDomainAllowlist(value).some((rule) => {
-      if (rule.startsWith("*.")) {
-        const suffix = rule.slice(2);
-        return hostname.endsWith(`.${suffix}`) && hostname !== suffix;
+      if (rule.startsWith(".")) {
+        const suffix = rule.slice(1);
+        return hostname === suffix || hostname.endsWith(`.${suffix}`);
       }
-      return hostname === rule.replace(/^\./, "");
+      return hostname === rule;
     });
   }
 

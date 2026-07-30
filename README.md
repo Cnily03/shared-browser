@@ -7,7 +7,7 @@ Chrome Manifest V3 扩展，通过 WebDAV 手动同步常见浏览器指纹字�
 - 配置 WebDAV 地址、Basic Auth 用户名和密码。
 - 上传当前页面检测到的指纹；下载远程指纹并覆盖常见 JavaScript API。
 - 按当前站点分别上传或下载 Cookie。
-- Cookie 域名白名单强制控制上传和写入范围。`*.openai.com` 仅匹配子域，`openai.com` 仅匹配精确域名。
+- Cookie 域名白名单强制控制上传和写入范围。`.openai.com` 匹配该域名及其所有子域，`chatgpt.com` 仅匹配精确域名。
 - 所有同步均为手动触发，不在后台自动上传数据。
 
 ## 本地安装
