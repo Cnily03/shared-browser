@@ -14,7 +14,7 @@
     </header>
     <form id="form">
       <section class="settings-section">
-        <div class="section-title webdav-title"><span>01</span><div><h2>WebDAV</h2><p>配置远程缓存的存储位置和访问凭据</p></div><div class="webdav-test"><button id="test" type="button" class="secondary"><span class="test-button-icon" aria-hidden="true"><span class="test-spinner"></span><svg class="test-success-icon" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg><svg class="test-error-icon" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></span><span>测试连接</span></button><p id="testMessage" role="status"></p></div></div>
+        <div class="section-title webdav-title"><span>01</span><div><h2>WebDAV</h2><p>配置远程缓存的存储位置和访问凭据</p></div><div class="webdav-test"><button id="test" type="button" class="secondary"><span class="test-button-icon" aria-hidden="true"><span class="test-spinner"></span><svg class="test-success-icon" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg><svg class="test-error-icon" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></span><span>测试连接</span></button></div></div>
         <div class="field-grid">
           <label class="field-wide">WebDAV 目录地址<input id="webdavUrl" type="url" placeholder="https://dav.example.com/shared-browser" required></label>
           <label>用户名<input id="username" autocomplete="username"></label>
@@ -35,7 +35,7 @@
         <div class="section-title"><span>03</span><div><h2>自动任务</h2><p>仅在对应总开关和自动选项同时开启时执行远程轮询</p></div></div>
         <label>自动检查间隔（秒）<input id="autoSyncIntervalSeconds" type="number" min="30" step="1" required><span class="field-help">同时用于指纹远程下载和 Cookie 双向检查。受 Chrome 后台定时器限制，最短为 30 秒。</span></label>
       </section>
-      <div class="settings-actions"><button type="submit">保存设置</button><p id="message" role="status"></p></div>
+      <div class="settings-actions"><button type="submit">保存设置</button></div>
       <aside><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.27 4.46 2.4 18.23A1.85 1.85 0 0 0 4 21h16a1.85 1.85 0 0 0 1.6-2.77L13.73 4.46a2 2 0 0 0-3.46 0Z"/><path d="M12 9v5m0 3h.01"/></svg><span>Cookie 可能包含登录凭据，请使用 HTTPS、权限受限的专用 WebDAV 账号和可信服务器。</span></aside>
       <div class="settings-divider" aria-hidden="true"></div>
       <section class="settings-section log-section">
@@ -46,6 +46,7 @@
     </form>
   </main>
   <script src="common.js"></script>
+  <script src="toast.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

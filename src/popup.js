@@ -1,19 +1,23 @@
 const state = document.querySelector("#state");
-const message = document.querySelector("#message");
+const toast = new ToastManager();
 const controls = [...document.querySelectorAll("button[data-action], button[data-clear-cache], input[data-feature]")];
 document.querySelector("#popupVersion").textContent = `v${chrome.runtime.getManifest().version}`;
 
 function busy(value) { controls.forEach((control) => { control.disabled = value; }); }
-function show(text, type = "success") { message.className = type; message.textContent = text; }
 
 async function call(type) {
-  busy(true); show("处理中…", "");
+  busy(true);
+  const pending = toast.info("处理中…", { duration: 0 });
   try {
     const result = await chrome.runtime.sendMessage({ type });
     if (!result?.ok) throw new Error(result?.error || "操作失败");
-    show(result.message);
+    pending.close(true);
+    toast.success(result.message);
     await refresh();
-  } catch (error) { show(error.message, "error"); }
+  } catch (error) {
+    pending.close(true);
+    toast.error(error.message);
+  }
   finally { busy(false); }
 }
 
@@ -49,13 +53,19 @@ function formatTime(value) {
 
 document.querySelectorAll("button[data-action]").forEach((button) => button.addEventListener("click", () => call(button.dataset.action)));
 document.querySelectorAll("input[data-feature]").forEach((input) => input.addEventListener("change", async () => {
-  busy(true); show("正在更新…", "");
+  busy(true);
+  const pending = toast.info("正在更新…", { duration: 0 });
   try {
     const result = await chrome.runtime.sendMessage({ type: "setFeatureState", feature: input.dataset.feature, key: input.dataset.key, value: input.checked });
     if (!result?.ok) throw new Error(result?.error || "更新失败");
-    show(result.message);
+    pending.close(true);
+    toast.success(result.message);
     await refresh();
-  } catch (error) { input.checked = !input.checked; show(error.message, "error"); }
+  } catch (error) {
+    pending.close(true);
+    input.checked = !input.checked;
+    toast.error(error.message);
+  }
   finally { busy(false); }
 }));
 document.querySelectorAll("button[data-clear-cache]").forEach((button) => button.addEventListener("click", async () => {
@@ -70,13 +80,18 @@ document.querySelectorAll("button[data-clear-cache]").forEach((button) => button
     return;
   }
   busy(true);
+  const pending = toast.info("正在清理缓存…", { duration: 0 });
   try {
     const result = await chrome.runtime.sendMessage({ type: "clearCache", feature: button.dataset.clearCache });
     if (!result?.ok) throw new Error(result?.error || "清空失败");
-    show(result.message);
+    pending.close(true);
+    toast.success(result.message);
     disarmCacheButton(button);
     await refresh();
-  } catch (error) { show(error.message, "error"); }
+  } catch (error) {
+    pending.close(true);
+    toast.error(error.message);
+  }
   finally { busy(false); }
 }));
 
@@ -85,4 +100,4 @@ function disarmCacheButton(button) {
   delete button.dataset.armedUntil;
 }
 document.querySelector("#options").addEventListener("click", () => chrome.runtime.openOptionsPage());
-refresh().catch((error) => { state.textContent = error.message; });
+refresh().catch((error) => { state.textContent = "状态不可用"; toast.error(error.message); });

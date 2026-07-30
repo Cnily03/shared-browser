@@ -39,8 +39,17 @@ button.secondary { color: #3f5f9d; background: #fff; }
   100% { box-shadow: 0 0 0 5px rgba(36, 180, 126, 0); }
 }
 button:disabled { cursor: wait; opacity: .55; }
-#message { min-height: 38px; margin: 0; padding: 12px 0; font-size: 12px; }
-.success { color: #14733d; }.error { color: #b42318; }
+.toast-container { position: fixed; top: 12px; left: 50%; z-index: 1000; display: flex; width: min(420px, calc(100% - 24px)); flex-direction: column; gap: 7px; transform: translateX(-50%); pointer-events: none; }
+.toast { display: grid; grid-template-columns: 18px minmax(0, 1fr) 20px; align-items: start; gap: 9px; padding: 10px 10px 10px 11px; border: 1px solid #cfd8e6; border-radius: 8px; color: #35568f; background: #f7f9fc; font-size: 12px; line-height: 1.45; pointer-events: auto; animation: toast-in .18s ease-out both; }
+.toast-success { border-color: #a9d9c4; color: #147352; background: #f2faf6; }
+.toast-error { border-color: #e7b6b1; color: #a62a20; background: #fff7f6; }
+.toast-indicator { display: grid; place-items: center; width: 17px; height: 17px; margin-top: 1px; border: 1px solid currentColor; border-radius: 50%; font-size: 10px; font-weight: 650; line-height: 1; }
+.toast-message { min-width: 0; overflow-wrap: anywhere; }
+.toast-close { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; color: currentColor; background: transparent; cursor: pointer; opacity: .62; }
+.toast-close:hover { background: rgba(23, 32, 51, .06); opacity: 1; }
+.toast-leaving { animation: toast-out .16s ease-in both; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(-6px); } }
 .popup footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 20px; color: #7a8496; background: #f6f8fa; font-size: 11px; }
 .popup footer > div { display: flex; align-items: center; gap: 5px; }
 .popup footer button { padding: 2px 3px; border: 0; color: #52647f; background: transparent; cursor: pointer; text-decoration: underline; text-decoration-color: #c7ced8; text-underline-offset: 3px; }
@@ -74,13 +83,11 @@ button:disabled { cursor: wait; opacity: .55; }
 .settings-actions { display: flex; align-items: center; gap: 9px; padding: 20px 28px; }
 .settings-actions button { width: auto; min-width: 104px; }
 .settings-actions button.secondary { color: #3f5f9d; background: #fff; }
-.settings-actions #message { flex: 1; min-height: 0; padding: 0 0 0 7px; }
 .webdav-title { align-items: center; }
 .webdav-title > div:nth-child(2) { flex: 1; }
 .webdav-test { display: flex; align-items: center; justify-content: flex-end; gap: 9px; margin-left: auto; }
 .webdav-test button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; padding: 7px 11px; border: 1px solid #3f5f9d; border-radius: 6px; color: #3f5f9d; background: #fff; cursor: pointer; }
 .webdav-test button:disabled { cursor: wait; opacity: 1; }
-.webdav-test p { max-width: 150px; margin: 0; font-size: 11px; }
 .test-button-icon { display: none; place-items: center; width: 14px; height: 14px; }
 .test-button-icon svg { display: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .test-spinner { display: none; width: 13px; height: 13px; border: 2px solid #c8d4e7; border-top-color: #3f5f9d; border-radius: 50%; animation: test-spin .75s linear infinite; }

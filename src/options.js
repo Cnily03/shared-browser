@@ -1,6 +1,5 @@
 const fields = ["webdavUrl", "username", "password", "fingerprintFile", "cookieDirectory", "allowlistFile", "domainAllowlist", "autoSyncIntervalSeconds"];
-const message = document.querySelector("#message");
-const testMessage = document.querySelector("#testMessage");
+const toast = new ToastManager();
 const testButton = document.querySelector("#test");
 const allowlistFile = document.querySelector("#allowlistFile");
 const allowlistButtons = [document.querySelector("#uploadAllowlist"), document.querySelector("#downloadAllowlist")];
@@ -40,19 +39,18 @@ async function transferAllowlist(type) {
   if (!allowlistFile.value.trim()) return;
   allowlistTransferBusy = true;
   updateAllowlistButtons();
-  message.className = "";
-  message.textContent = type === "upload" ? "正在上传白名单…" : "正在下载白名单…";
+  const pending = toast.info(type === "upload" ? "正在上传白名单…" : "正在下载白名单…", { duration: 0 });
   try {
     const request = { type: type === "upload" ? "uploadAllowlistFile" : "downloadAllowlistFile", config: currentAllowlistTransferConfig() };
     if (type === "upload") request.content = document.querySelector("#domainAllowlist").value;
     const result = await chrome.runtime.sendMessage(request);
     if (!result?.ok) throw new Error(result?.error || "白名单远程操作失败");
     if (type === "download") document.querySelector("#domainAllowlist").value = result.content;
-    message.className = "success";
-    message.textContent = result.message;
+    pending.close(true);
+    toast.success(result.message);
   } catch (error) {
-    message.className = "error";
-    message.textContent = error.message;
+    pending.close(true);
+    toast.error(error.message);
   } finally {
     allowlistTransferBusy = false;
     updateAllowlistButtons();
@@ -61,34 +59,39 @@ async function transferAllowlist(type) {
 
 async function save(event) {
   event?.preventDefault();
-  const values = Object.fromEntries(fields.map((name) => [name, document.querySelector(`#${name}`).value.trim()]));
-  const parsed = new URL(values.webdavUrl);
-  if (!/^https?:$/.test(parsed.protocol)) throw new Error("WebDAV 地址必须使用 HTTP 或 HTTPS");
-  values.webdavUrl = values.webdavUrl.replace(/\/+$/, "");
-  values.domainAllowlist = SharedBrowser.parseDomainAllowlist(values.domainAllowlist).join("\n");
-  values.autoSyncIntervalSeconds = Math.max(30, Number(values.autoSyncIntervalSeconds) || 60);
-  await chrome.storage.sync.set(values);
-  await chrome.runtime.sendMessage({ type: "settingsSaved" });
-  message.className = "success";
-  message.textContent = "设置已保存";
+  const pending = toast.info("正在保存设置…", { duration: 0 });
+  try {
+    const values = Object.fromEntries(fields.map((name) => [name, document.querySelector(`#${name}`).value.trim()]));
+    const parsed = new URL(values.webdavUrl);
+    if (!/^https?:$/.test(parsed.protocol)) throw new Error("WebDAV 地址必须使用 HTTP 或 HTTPS");
+    values.webdavUrl = values.webdavUrl.replace(/\/+$/, "");
+    values.domainAllowlist = SharedBrowser.parseDomainAllowlist(values.domainAllowlist).join("\n");
+    values.autoSyncIntervalSeconds = Math.max(30, Number(values.autoSyncIntervalSeconds) || 60);
+    await chrome.storage.sync.set(values);
+    await chrome.runtime.sendMessage({ type: "settingsSaved" });
+    pending.close(true);
+    toast.success("设置已保存");
+  } catch (error) {
+    pending.close(true);
+    throw error;
+  }
 }
 
 document.querySelector("#form").addEventListener("submit", (event) => {
-  save(event).catch((error) => { message.className = "error"; message.textContent = error.message; });
+  save(event).catch((error) => toast.error(error.message));
 });
 testButton.addEventListener("click", async () => {
   setTestButtonState("testing");
-  testMessage.className = "";
-  testMessage.textContent = "";
+  const pending = toast.info("正在测试 WebDAV 连接…", { duration: 0 });
   try {
     const result = await chrome.runtime.sendMessage({ type: "testWebdav", config: currentWebdavConfig() });
     if (!result?.ok) throw new Error(result?.error || "WebDAV 连接测试失败");
-    testMessage.className = "success";
-    testMessage.textContent = "连接成功";
+    pending.close(true);
+    toast.success("连接成功");
     setTestButtonState("success", 3000);
   } catch (error) {
-    testMessage.className = "error";
-    testMessage.textContent = error.message;
+    pending.close(true);
+    toast.error(error.message);
     setTestButtonState("error", 1000);
   }
 });
@@ -132,13 +135,23 @@ async function loadLogs() {
   }
 }
 
-document.querySelector("#refreshLogs").addEventListener("click", () => loadLogs().catch((error) => { message.textContent = error.message; }));
+document.querySelector("#refreshLogs").addEventListener("click", () => loadLogs().catch((error) => toast.error(error.message)));
 document.querySelector("#clearLogs").addEventListener("click", async () => {
-  await chrome.runtime.sendMessage({ type: "clearLogs" });
-  await loadLogs();
+  try {
+    const result = await chrome.runtime.sendMessage({ type: "clearLogs" });
+    if (!result?.ok) throw new Error(result?.error || "活动日志清空失败");
+    await loadLogs();
+    toast.success("活动日志已清空");
+  } catch (error) { toast.error(error.message); }
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.activityLogs) loadLogs().catch(() => {});
+  if (area === "local" && changes.activityLogs) loadLogs().catch((error) => toast.error(error.message));
 });
-load().catch((error) => { message.textContent = error.message; });
-loadLogs().catch((error) => { document.querySelector("#logList").textContent = error.message; });
+load().catch((error) => toast.error(error.message));
+loadLogs().catch((error) => {
+  const empty = document.createElement("p");
+  empty.className = "log-empty";
+  empty.textContent = "日志暂不可用";
+  document.querySelector("#logList").replaceChildren(empty);
+  toast.error(error.message);
+});
