@@ -11,6 +11,8 @@ function createRuntime() {
   function Navigator() {}
   function Screen() {}
   function ScreenOrientation() {}
+  function Node() {}
+  Node.prototype.appendChild = function (child) { return child; };
   const sandbox = {
     console,
     setTimeout,
@@ -18,9 +20,10 @@ function createRuntime() {
     Navigator,
     Screen,
     ScreenOrientation,
+    Node,
     navigator: new Navigator(),
     screen: Object.assign(new Screen(), { orientation: Object.assign(new ScreenOrientation(), { type: "landscape-primary", angle: 0 }) }),
-    document: { createElement() { throw new Error("not used"); }, createEvent() { throw new Error("not used"); } },
+    document: { createElement() { throw new Error("not used"); }, createEvent() { throw new Error("not used"); }, querySelectorAll() { return []; } },
     addEventListener(type, listener) { listeners[type] = listener; },
     postMessage() {},
     matchMedia(query) { return { media: query, matches: false, addEventListener() {}, removeEventListener() {} }; }
@@ -74,9 +77,32 @@ test("FingerprintJS 首次加载会等待缓存应用完成", async () => {
   assert.equal(loadCalled, true);
 });
 
+test("字体检测 iframe 的 onload 会等待远程 fonts Apply", async () => {
+  const { context, dispatch } = createRuntime();
+  let loaded = false;
+  const iframe = {
+    tagName: "IFRAME",
+    contentWindow: {},
+    onload() { loaded = true; },
+    addEventListener(_type, listener) { this.captureListener = listener; }
+  };
+  context.Node.prototype.appendChild.call({}, iframe);
+  iframe.onload({ type: "load" });
+  await Promise.resolve();
+  assert.equal(loaded, false);
+
+  dispatch({ source: "shared-browser-extension", type: "APPLY_FINGERPRINT", fingerprint: {
+    schemaVersion: 2,
+    navigator: {},
+    fonts: ["Calibri"]
+  } });
+  await Promise.resolve();
+  assert.equal(loaded, true);
+});
+
 test("指纹快照覆盖 FingerprintJS 的主要可见信号", () => {
   for (const token of [
-    "userAgentData", "plugins", "devicePixelRatio", "captureCanvas", "captureWebgl", "captureAudio", "captureFontPreferences", "captureFonts", "patchFontPreferences", "patchFontDetectionWindow",
+    "userAgentData", "plugins", "devicePixelRatio", "captureCanvas", "captureWebgl", "captureAudio", "captureFontPreferences", "captureFonts", "patchFontPreferences", "patchFontDetectionWindow", "installFingerprintIframeHook",
     "getShaderPrecisionFormat", "matchMedia", "getTimezoneOffset", "OfflineAudioContext", "fingerprintJS"
   ]) assert.match(source, new RegExp(token));
 });

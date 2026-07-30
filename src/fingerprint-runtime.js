@@ -119,7 +119,6 @@
     Intl.DateTimeFormat = original.dateTimeFormat;
     Date.prototype.getTimezoneOffset = original.dateTimezoneOffset;
     if (original.matchMedia) window.matchMedia = original.matchMedia;
-    if (original.nodeAppendChild && globalThis.Node) Node.prototype.appendChild = original.nodeAppendChild;
     if (original.canvasToDataURL && globalThis.HTMLCanvasElement) HTMLCanvasElement.prototype.toDataURL = original.canvasToDataURL;
     if (original.webglGetParameter && globalThis.WebGLRenderingContext) WebGLRenderingContext.prototype.getParameter = original.webglGetParameter;
     if (original.webglGetSupportedExtensions && globalThis.WebGLRenderingContext) WebGLRenderingContext.prototype.getSupportedExtensions = original.webglGetSupportedExtensions;
@@ -598,16 +597,41 @@
 
   function patchFontPreferences(snapshot, fonts, measurements) {
     if ((!snapshot || snapshot.error) && !Array.isArray(fonts)) return;
+    for (const iframe of document.querySelectorAll?.("iframe") || []) {
+      try {
+        patchFontPreferenceWindow(iframe.contentWindow, snapshot);
+        patchFontDetectionWindow(iframe.contentWindow, fonts, measurements);
+      } catch {}
+    }
+  }
+
+  function patchAppliedFingerprintWindow(targetWindow) {
+    const fp = appliedFingerprint;
+    if (!fp) return;
+    patchFontPreferenceWindow(targetWindow, fp.fontPreferences || fp.fingerprintJS?.result?.components?.fontPreferences?.value);
+    patchFontDetectionWindow(targetWindow, fp.fonts || fp.fingerprintJS?.result?.components?.fonts?.value, fp.fontMeasurements);
+  }
+
+  function installFingerprintIframeHook() {
     if (!original.nodeAppendChild || !globalThis.Node) return;
     Node.prototype.appendChild = function (child) {
       const isIframe = child?.tagName === "IFRAME";
-      const patchWindow = () => {
-        patchFontPreferenceWindow(child.contentWindow, snapshot);
-        patchFontDetectionWindow(child.contentWindow, fonts, measurements);
-      };
-      if (isIframe) child.addEventListener("load", patchWindow, { capture: true, once: true });
+      if (isIframe) {
+        const assignedOnload = child.onload;
+        if (typeof assignedOnload === "function") {
+          child.onload = function (event) {
+            const invoke = () => {
+              patchAppliedFingerprintWindow(child.contentWindow);
+              return assignedOnload.call(this, event);
+            };
+            if (fingerprintReadyResolved) return invoke();
+            fingerprintReady.then(invoke);
+          };
+        }
+        child.addEventListener("load", () => patchAppliedFingerprintWindow(child.contentWindow), { capture: true, once: true });
+      }
       const result = original.nodeAppendChild.call(this, child);
-      if (isIframe) patchWindow();
+      if (isIframe && fingerprintReadyResolved) patchAppliedFingerprintWindow(child.contentWindow);
       return result;
     };
   }
@@ -751,6 +775,7 @@
     restoreFunctions();
   }
 
+  installFingerprintIframeHook();
   installFingerprintJSHook();
   fingerprintReadyTimer = setTimeout(markFingerprintReady, 2000);
 
