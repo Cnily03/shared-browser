@@ -80,15 +80,7 @@ function createZip(files, destination) {
 }
 
 function extensionFiles() {
-  return [
-    { absolute: path.join(root, "manifest.json"), relative: "manifest.json" },
-    ...collectFiles(path.join(root, "src"), "src")
-  ];
-}
-
-function resetOutput() {
-  cleanInsideOutput(output);
-  fs.mkdirSync(output, { recursive: true });
+  return collectFiles(staging);
 }
 
 function buildDist() {
@@ -144,14 +136,7 @@ function buildCrx() {
   console.log(`Signing key: ${key}. Back it up; later versions must use the same key.`);
 }
 
-resetOutput();
-if (!optBuildZip && !optBuildCrx) {
-  buildDist();
-} else {
-  if (optBuildZip) buildZip();
-  if (optBuildCrx) {
-    buildDist();
-    buildCrx();
-    cleanInsideOutput(staging);
-  }
-}
+fs.mkdirSync(output, { recursive: true });
+buildDist();
+if (optBuildZip) buildZip();
+if (optBuildCrx) buildCrx();

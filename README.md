@@ -78,13 +78,15 @@ WebDAV 目录需要事先存在，账号需要具备 `GET`、`PUT`、`PROPFIND` 
 pnpm test
 pnpm check
 
-# 只生成 dist/extension 解压目录
+# 生成 dist/extension 解压目录
 pnpm build
 
-# 只生成 CRX 或 ZIP
+# 在 dist/extension 基础上额外生成 CRX 或 ZIP
 pnpm build --crx
 pnpm build --zip
 ```
+
+每次构建只刷新 `dist/extension`，不会清空整个 `dist` 目录，因此已有的 CRX、ZIP 和其他构建产物会保留。`--crx` 与 `--zip` 也可以同时使用。
 
 Chrome 不在默认位置时：
 
