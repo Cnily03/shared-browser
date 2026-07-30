@@ -81,7 +81,7 @@ button:disabled { cursor: wait; opacity: .55; }
 .webdav-test button { width: auto; padding: 7px 11px; border: 1px solid #3f5f9d; border-radius: 6px; color: #3f5f9d; background: #fff; cursor: pointer; }
 .webdav-test p { max-width: 150px; margin: 0; font-size: 11px; }
 .settings-card aside { display: flex; gap: 10px; margin: 0 28px 22px; padding: 12px 14px; border: 1px solid #ead9aa; border-radius: 7px; color: #6f5200; background: #fffaf0; font-size: 12px; line-height: 1.5; }
-.settings-card aside strong { white-space: nowrap; }
+.settings-card aside svg { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .log-title { align-items: center; }
 .log-title > div:nth-child(2) { flex: 1; }
 .log-tools { display: flex; gap: 6px; }

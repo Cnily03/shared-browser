@@ -35,7 +35,7 @@
         <label>自动检查间隔（秒）<input id="autoSyncIntervalSeconds" type="number" min="30" step="1" required><span class="field-help">同时用于指纹远程下载和 Cookie 双向检查。受 Chrome 后台定时器限制，最短为 30 秒。</span></label>
       </section>
       <div class="settings-actions"><button type="submit">保存设置</button><p id="message" role="status"></p></div>
-      <aside><strong>安全建议</strong><span>Cookie 可能包含登录凭据，请使用 HTTPS、权限受限的专用 WebDAV 账号和可信服务器。</span></aside>
+      <aside><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.27 4.46 2.4 18.23A1.85 1.85 0 0 0 4 21h16a1.85 1.85 0 0 0 1.6-2.77L13.73 4.46a2 2 0 0 0-3.46 0Z"/><path d="M12 9v5m0 3h.01"/></svg><span>Cookie 可能包含登录凭据，请使用 HTTPS、权限受限的专用 WebDAV 账号和可信服务器。</span></aside>
       <section class="settings-section log-section">
         <div class="section-title log-title"><span>04</span><div><h2>活动日志</h2><p>记录本次浏览器启动后的远程操作、应用与设置活动，最多保留 300 条</p></div><div class="log-tools"><button id="refreshLogs" type="button">刷新</button><button id="clearLogs" type="button">清空</button></div></div>
         <div class="log-table"><div class="log-header"><span>Time</span><span>Level</span><span>Mode</span><span>Operation</span><span>Domains</span><span>Reason</span><span>Details</span></div>
