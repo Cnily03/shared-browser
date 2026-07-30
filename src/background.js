@@ -300,6 +300,13 @@ function diffCookies(before, after) {
   return { added, removed, updated };
 }
 
+function changedCookieDomains(before, after) {
+  const beforeGroups = groupCookiesByDomain(before);
+  const afterGroups = groupCookiesByDomain(after);
+  return [...new Set([...Object.keys(beforeGroups), ...Object.keys(afterGroups)])]
+    .filter((domain) => comparableCookies(beforeGroups[domain] || []) !== comparableCookies(afterGroups[domain] || []));
+}
+
 function cookieDiffDetail(diff, suffix = "") {
   return `Added: ${diff.added}; Removed: ${diff.removed}; Updated: ${diff.updated}${suffix ? `; ${suffix}` : ""}`;
 }
@@ -384,11 +391,21 @@ async function replaceAllowedCookies(cookies, allowlist) {
   suppressCookieEventsUntil = Date.now() + 2000;
   let applied = 0;
   const failures = [];
-  const validCookies = cookies.filter((cookie) => !cookie.expirationDate || cookie.expirationDate > Date.now() / 1000);
+  const validCookies = [...new Map(cookies
+    .filter((cookie) => !cookie.expirationDate || cookie.expirationDate > Date.now() / 1000)
+    .map((cookie) => [cookieKey(cookie), cookie])).values()];
+  let targetStoreId;
   try {
-    const targetStoreId = await activeCookieStoreId();
+    targetStoreId = await activeCookieStoreId();
     const current = await allAllowedCookies(allowlist, targetStoreId);
-    const targetKeys = new Set(validCookies.map(cookieKey));
+    for (const cookie of current) {
+      try {
+        const result = await removeCookie(cookie);
+        if (!result) failures.push(`${cookie.domain} ${cookie.name}: remove failed`);
+      } catch (error) {
+        failures.push(`${cookie.domain} ${cookie.name}: remove failed: ${error.message}`);
+      }
+    }
     for (const cookie of validCookies) {
       try {
         const result = await chrome.cookies.set(cookieSetDetails(cookie, targetStoreId));
@@ -398,22 +415,27 @@ async function replaceAllowedCookies(cookies, allowlist) {
         failures.push(`${cookie.domain} ${cookie.name}: ${error.message}`);
       }
     }
-    for (const cookie of current) {
-      if (!targetKeys.has(cookieKey(cookie))) await removeCookie(cookie);
-    }
-  } finally { internalCookieWrites -= 1; }
-  if (failures.length) throw new Error(`有 ${failures.length} 个 Cookie 写入失败：${failures.slice(0, 3).join("；")}`);
-  const written = await allAllowedCookies(allowlist);
+  } finally {
+    suppressCookieEventsUntil = Date.now() + 2000;
+    internalCookieWrites -= 1;
+  }
+  if (failures.length) throw new Error(`有 ${failures.length} 个 Cookie 替换失败：${failures.slice(0, 3).join("；")}`);
+  const written = await allAllowedCookies(allowlist, targetStoreId);
   const writtenMap = new Map(written.map((cookie) => [cookieKey(cookie), cookie.value]));
+  const targetKeys = new Set(validCookies.map(cookieKey));
   const missing = validCookies.filter((cookie) => writtenMap.get(cookieKey(cookie)) !== cookie.value);
-  if (missing.length) throw new Error(`有 ${missing.length} 个 Cookie 写入后验证失败：${missing.slice(0, 3).map((cookie) => `${cookie.domain} ${cookie.name}`).join("；")}`);
+  const unexpected = written.filter((cookie) => !targetKeys.has(cookieKey(cookie)));
+  if (missing.length || unexpected.length) {
+    const examples = [...missing, ...unexpected].slice(0, 3).map((cookie) => `${cookie.domain} ${cookie.name}`).join("；");
+    throw new Error(`Cookie 替换后验证失败：缺少 ${missing.length} 个，多出 ${unexpected.length} 个${examples ? `：${examples}` : ""}`);
+  }
   return applied;
 }
 
 async function removeCookie(cookie) {
   const domain = cookie.domain.replace(/^\./, "");
   const url = `${cookie.secure ? "https" : "http"}://${domain}${cookie.path || "/"}`;
-  await chrome.cookies.remove({ url, name: cookie.name, storeId: cookie.storeId });
+  return chrome.cookies.remove({ url, name: cookie.name, storeId: cookie.storeId });
 }
 
 async function syncCookiesBidirectional(reason = "Automatic trigger") {
@@ -423,11 +445,7 @@ async function syncCookiesBidirectional(reason = "Automatic trigger") {
   const { cachedCookies } = await chrome.storage.local.get("cachedCookies");
   const cached = cachedCookieList(cachedCookies, config.domainAllowlist);
   if (comparableCookies(current) !== comparableCookies(cached)) {
-    const currentGroups = groupCookiesByDomain(current);
-    const cachedGroups = groupCookiesByDomain(cached);
-    const changedDomains = [...new Set([...Object.keys(currentGroups), ...Object.keys(cachedGroups)])]
-      .filter((domain) => comparableCookies(currentGroups[domain] || []) !== comparableCookies(cachedGroups[domain] || []));
-    return uploadCookies(false, changedDomains, reason);
+    return uploadCookies(false, changedCookieDomains(cached, current), reason);
   }
   return { ok: true, message: "Cookie 已是最新状态" };
 }
@@ -435,6 +453,8 @@ async function syncCookiesBidirectional(reason = "Automatic trigger") {
 async function setFeatureState(feature, key, value) {
   if (!['fingerprint', 'cookie'].includes(feature) || !['enabled', 'auto'].includes(key)) throw new Error("无效开关");
   const storageKey = `${feature}${key[0].toUpperCase()}${key.slice(1)}`;
+  const previous = await chrome.storage.local.get({ [storageKey]: false });
+  if (previous[storageKey] === value) return { ok: true, message: "设置未变化" };
   await chrome.storage.local.set({ [storageKey]: value });
   await configureAutomaticAlarm();
   if (feature === "fingerprint" && key === "enabled") {
@@ -443,33 +463,61 @@ async function setFeatureState(feature, key, value) {
       await ActivityLogger.info({ mode: "MANUAL", action: "Fingerprint Restore", reason: "Master switch disabled", detail: "Original page-visible fingerprint restored" });
     }
     else {
-      const { cachedFingerprint } = await chrome.storage.local.get("cachedFingerprint");
+      const { cachedFingerprint, fingerprintAuto } = await chrome.storage.local.get(["cachedFingerprint", "fingerprintAuto"]);
       if (cachedFingerprint?.fingerprint) {
         await applyFingerprintToAllowedTabs(cachedFingerprint.fingerprint);
         await ActivityLogger.info({ mode: "MANUAL", action: "Fingerprint Apply", reason: "Master switch enabled; local cache", detail: "Local cache -> all allowed pages" });
       }
-      else await downloadFingerprint(true, "Master switch enabled; cache missing");
+      if (fingerprintAuto) {
+        await runAutomatic("Fingerprint Fetch & Apply", "Master switch enabled; automatic option enabled",
+          () => downloadFingerprint(false, "Master switch enabled; automatic option enabled"));
+      } else if (!cachedFingerprint?.fingerprint) await downloadFingerprint(true, "Master switch enabled; cache missing");
+    }
+  }
+  if (feature === "fingerprint" && key === "auto" && value) {
+    const { fingerprintEnabled } = await chrome.storage.local.get("fingerprintEnabled");
+    if (fingerprintEnabled) {
+      await runAutomatic("Fingerprint Fetch & Apply", "Automatic option enabled while master switch active",
+        () => downloadFingerprint(false, "Automatic option enabled while master switch active"));
     }
   }
   if (feature === "cookie" && key === "enabled") {
-    const config = await settings();
+    const config = await chrome.storage.sync.get(DEFAULTS);
     if (value) {
       const backup = await allAllowedCookies(config.domainAllowlist);
       await chrome.storage.local.set({ cookieBackup: backup });
       await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Backup", reason: "Master switch enabled", domains: [...new Set(backup.map((cookie) => cookie.domain))], detail: `${backup.length} cookies backed up` });
-      const { cachedCookies } = await chrome.storage.local.get("cachedCookies");
+      const { cachedCookies, cookieAuto } = await chrome.storage.local.get(["cachedCookies", "cookieAuto"]);
+      const cachedList = cachedCookies ? cachedCookieList(cachedCookies, config.domainAllowlist) : [];
+      const applyDiff = diffCookies(backup, cachedList);
+      const applied = await replaceAllowedCookies(cachedList, config.domainAllowlist);
       if (cachedCookies) {
-        const cachedList = cachedCookieList(cachedCookies, config.domainAllowlist);
-        const applied = await replaceAllowedCookies(cachedList, config.domainAllowlist);
         await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Apply", reason: "Master switch enabled; local cache",
-          domains: [...new Set(cachedList.map((cookie) => cookie.domain))], detail: `${applied} cookies applied` });
+          domains: changedCookieDomains(backup, cachedList), detail: cookieDiffDetail(applyDiff, `${applied} cookies applied`) });
       }
-      else await downloadCookies(true, "Master switch enabled; cache missing");
+      else {
+        await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Apply", reason: "Master switch enabled; cache missing",
+          domains: changedCookieDomains(backup, []), detail: cookieDiffDetail(applyDiff, "Allowed Cookie scope cleared before remote Fetch") });
+      }
+      if (cookieAuto) {
+        await runAutomatic("Cookie Fetch / Upload check", "Master switch enabled; automatic option enabled",
+          () => syncCookiesBidirectional("Master switch enabled; automatic option enabled"));
+      } else if (!cachedCookies) await downloadCookies(true, "Master switch enabled; cache missing");
     } else {
       const { cookieBackup } = await chrome.storage.local.get("cookieBackup");
-      const applied = await replaceAllowedCookies(cookieBackup || [], config.domainAllowlist);
+      const backup = cookieBackup || [];
+      const shared = await allAllowedCookies(config.domainAllowlist);
+      const restoreDiff = diffCookies(shared, backup);
+      const applied = await replaceAllowedCookies(backup, config.domainAllowlist);
       await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Restore", reason: "Master switch disabled",
-        domains: [...new Set((cookieBackup || []).map((cookie) => cookie.domain))], detail: `${applied} backup cookies restored` });
+        domains: changedCookieDomains(shared, backup), detail: cookieDiffDetail(restoreDiff, `${applied} backup cookies restored`) });
+    }
+  }
+  if (feature === "cookie" && key === "auto" && value) {
+    const { cookieEnabled } = await chrome.storage.local.get("cookieEnabled");
+    if (cookieEnabled) {
+      await runAutomatic("Cookie Fetch / Upload check", "Automatic option enabled while master switch active",
+        () => syncCookiesBidirectional("Automatic option enabled while master switch active"));
     }
   }
   return { ok: true, message: "设置已更新" };

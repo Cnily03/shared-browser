@@ -1,0 +1,110 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const root = path.resolve(__dirname, "..");
+
+function eventTarget() { return { addListener() {} }; }
+
+function readStorage(store, keys) {
+  if (keys == null) return { ...store };
+  if (typeof keys === "string") return Object.hasOwn(store, keys) ? { [keys]: store[keys] } : {};
+  if (Array.isArray(keys)) return Object.fromEntries(keys.filter((key) => Object.hasOwn(store, key)).map((key) => [key, store[key]]));
+  return Object.fromEntries(Object.entries(keys).map(([key, fallback]) => [key, Object.hasOwn(store, key) ? store[key] : fallback]));
+}
+
+function loadBackground(initialLocal = {}) {
+  const local = { ...initialLocal };
+  const sync = { domainAllowlist: ".example.com", autoSyncIntervalSeconds: 60 };
+  const jar = [{ name: "session", value: "local", domain: ".example.com", path: "/", secure: true, httpOnly: true, storeId: "0" }];
+  const cookieWrites = [];
+  const storageArea = (store) => ({
+    async get(keys) { return readStorage(store, keys); },
+    async set(values) { Object.assign(store, values); },
+    async remove(keys) { for (const key of Array.isArray(keys) ? keys : [keys]) delete store[key]; }
+  });
+  const chrome = {
+    runtime: { onInstalled: eventTarget(), onStartup: eventTarget(), onMessage: eventTarget() },
+    storage: { local: storageArea(local), sync: storageArea(sync), onChanged: eventTarget() },
+    webNavigation: { onCommitted: eventTarget() },
+    cookies: {
+      onChanged: eventTarget(),
+      async getAll() { return jar.map((cookie) => ({ ...cookie })); },
+      async getAllCookieStores() { return [{ id: "0", tabIds: [1] }]; },
+      async remove(details) {
+        const index = jar.findIndex((cookie) => cookie.name === details.name && cookie.storeId === details.storeId);
+        if (index < 0) return null;
+        const [removed] = jar.splice(index, 1);
+        cookieWrites.push(`remove:${removed.value}`);
+        return details;
+      },
+      async set(details) {
+        const cookie = { ...details, domain: details.domain || new URL(details.url).hostname, storeId: details.storeId || "0" };
+        jar.push(cookie);
+        cookieWrites.push(`set:${cookie.value}`);
+        return cookie;
+      }
+    },
+    tabs: { async query() { return [{ id: 1, url: "https://www.example.com/" }]; } },
+    scripting: { async executeScript() {} },
+    alarms: { onAlarm: eventTarget(), async clear() {}, async create() {} }
+  };
+  const context = vm.createContext({
+    chrome, console, URL, TextEncoder, btoa, crypto, fetch, setTimeout, clearTimeout
+  });
+  context.importScripts = (...files) => {
+    for (const file of files) vm.runInContext(fs.readFileSync(path.join(root, "src", file), "utf8"), context, { filename: file });
+  };
+  vm.runInContext(fs.readFileSync(path.join(root, "src", "background.js"), "utf8"), context, { filename: "background.js" });
+  return { context, local, jar, cookieWrites };
+}
+
+function remoteCache(value = "remote") {
+  return {
+    schemaVersion: 3,
+    domains: {
+      ".example.com": {
+        schemaVersion: 3,
+        domain: ".example.com",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        cookies: [{ name: "session", value, domain: ".example.com", path: "/", secure: true, httpOnly: true }]
+      }
+    }
+  };
+}
+
+test("Cookie 总开关在本地态与共享态之间先清空再完整切换", async () => {
+  const { context, local, jar, cookieWrites } = loadBackground({
+    cookieEnabled: false,
+    cookieAuto: false,
+    cachedCookies: remoteCache()
+  });
+
+  await context.setFeatureState("cookie", "enabled", true);
+  assert.equal(local.cookieBackup[0].value, "local");
+  assert.deepEqual(jar.map((cookie) => cookie.value), ["remote"]);
+  assert.deepEqual(cookieWrites, ["remove:local", "set:remote"]);
+
+  await context.setFeatureState("cookie", "enabled", false);
+  assert.deepEqual(jar.map((cookie) => cookie.value), ["local"]);
+  assert.deepEqual(cookieWrites, ["remove:local", "set:remote", "remove:remote", "set:local"]);
+});
+
+test("自动选项已开启时，打开总开关会立即执行一次远程操作", async () => {
+  const cookie = loadBackground({ cookieEnabled: false, cookieAuto: true, cachedCookies: remoteCache() });
+  const cookieReasons = [];
+  cookie.context.recordCookieReason = (reason) => cookieReasons.push(reason);
+  vm.runInContext("syncCookiesBidirectional = async (reason) => { recordCookieReason(reason); return { ok: true }; }", cookie.context);
+  await cookie.context.setFeatureState("cookie", "enabled", true);
+  assert.deepEqual(cookieReasons, ["Master switch enabled; automatic option enabled"]);
+
+  const fingerprint = loadBackground({ fingerprintEnabled: false, fingerprintAuto: true });
+  const fingerprintReasons = [];
+  fingerprint.context.recordFingerprintReason = (reason) => fingerprintReasons.push(reason);
+  vm.runInContext("downloadFingerprint = async (_manual, reason) => { recordFingerprintReason(reason); return { ok: true }; }", fingerprint.context);
+  await fingerprint.context.setFeatureState("fingerprint", "enabled", true);
+  assert.deepEqual(fingerprintReasons, ["Master switch enabled; automatic option enabled"]);
+});
