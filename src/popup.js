@@ -111,7 +111,7 @@ copyActualFingerprintButton.addEventListener("click", async () => {
     if (!result?.ok || !result.fingerprint) throw new Error(result?.error || "实际浏览器指纹采集失败");
     await navigator.clipboard.writeText(JSON.stringify(result.fingerprint, null, 2));
     copyActualFingerprintButton.classList.add("is-copied");
-    copiedFingerprintTimer = setTimeout(() => copyActualFingerprintButton.classList.remove("is-copied"), 1000);
+    copiedFingerprintTimer = setTimeout(() => copyActualFingerprintButton.classList.remove("is-copied"), 1500);
   } catch (error) {
     toast.error(error.message);
   } finally {

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Shared Browser",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "通过 WebDAV 在域名白名单内共享浏览器指纹配置和 Cookie。",
   "permissions": [
     "storage",

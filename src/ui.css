@@ -11,7 +11,10 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.2px; }
 .header-icon-button:hover:not(:disabled) { border-color: #aab5c5; color: #344056; background: #f7f9fc; }
 .header-icon-button:disabled { cursor: wait; opacity: .55; }
 .header-icon-button.is-copied { border-color: #9fd5bf; color: #16825d; background: #f2faf6; }
-.header-icon-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.header-icon-button svg { grid-area: 1 / 1; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.header-icon-button .copy-success-icon { display: none; stroke-width: 2.2; }
+.header-icon-button.is-copied .copy-fingerprint-icon { display: none; }
+.header-icon-button.is-copied .copy-success-icon { display: block; }
 .link-button { padding: 6px 9px; border: 1px solid #dce1e9; border-radius: 6px; color: #4f5b70; background: #fff; cursor: pointer; }
 .popup main { padding: 0 20px; }
 .feature { padding: 18px 0; border-bottom: 1px solid #e7eaf0; }
