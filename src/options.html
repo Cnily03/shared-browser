@@ -16,8 +16,8 @@
       <section class="settings-section">
         <div class="section-title webdav-title"><span>01</span><div><h2>WebDAV</h2><p>配置远程缓存的存储位置和访问凭据</p></div><div class="webdav-test"><button id="test" type="button" class="secondary"><span class="test-button-icon" aria-hidden="true"><span class="test-spinner"></span><svg class="test-success-icon" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg><svg class="test-error-icon" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></span><span>测试连接</span></button></div></div>
         <div class="field-grid">
-          <label class="field-wide">WebDAV 目录地址<input id="webdavUrl" type="url" placeholder="https://dav.example.com/shared-browser" required></label>
-          <label>用户名<input id="username" autocomplete="username"></label>
+          <label class="field-wide">WebDAV 目录地址<input id="webdavUrl" type="url" placeholder="https://dav.example.com/shared-browser"><span class="field-help">可选。留空表示不启用 WebDAV。</span></label>
+          <label>用户名<input id="username" autocomplete="username"><span class="field-help">可选。用户名和密码均留空时使用无认证访问。</span></label>
           <label>密码<input id="password" type="password" autocomplete="current-password"></label>
           <label>指纹文件路径<input id="fingerprintFile" required></label>
           <label>Cookie 子目录<input id="cookieDirectory" required></label>
@@ -25,7 +25,7 @@
         </div>
       </section>
       <section class="settings-section">
-        <div class="section-title scope-title"><span>02</span><div><h2>全局作用范围</h2><p>同时限制远程浏览器指纹使用和远程 Cookie 共享</p></div><div class="allowlist-tools"><button id="uploadAllowlist" type="button" aria-label="上传白名单" title="上传白名单" disabled><span class="remote-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0 5 5m-5-5-5 5M5 20h14"/></svg><span class="button-spinner"></span></span></button><button id="downloadAllowlist" type="button" aria-label="下载白名单" title="下载白名单" disabled><span class="remote-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg><span class="button-spinner"></span></span></button></div></div>
+        <div class="section-title scope-title"><span>02</span><div><h2>全局作用范围</h2><p>同时限制外部浏览器指纹和外部 Cookie 的使用</p></div><div class="allowlist-tools"><button id="uploadAllowlist" type="button" aria-label="上传白名单" title="上传白名单" disabled><span class="remote-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0 5 5m-5-5-5 5M5 20h14"/></svg><span class="button-spinner"></span></span></button><button id="downloadAllowlist" type="button" aria-label="下载白名单" title="下载白名单" disabled><span class="remote-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg><span class="button-spinner"></span></span></button></div></div>
         <label>全局域名白名单
           <textarea id="domainAllowlist" rows="7" placeholder=".&#10;!.example.com&#10;allowed.example.com" required></textarea>
           <span class="field-help"><code>.</code> 匹配所有域名和 IP；<code>.openai.com</code> 匹配该域名及所有子域名；<code>chatgpt.com</code> 仅匹配该域名。以 <code>!</code> 开头表示排除，规则从上到下执行，后面的匹配结果会覆盖前面的结果。</span>

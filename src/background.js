@@ -1,6 +1,7 @@
 importScripts("common.js");
 
 const { DEFAULTS, STATE_DEFAULTS, MESSAGE_TYPES, joinUrl, cookieKey, cookieSetDetails, basicAuth, parseDomainAllowlist, domainAllowed } = SharedBrowser;
+const SNAPSHOT_MAGIC = new TextEncoder().encode("SBENV001");
 let internalCookieWrites = 0;
 let suppressCookieEventsUntil = 0;
 let cookieUploadTimer;
@@ -45,6 +46,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 chrome.storage.onChanged.addListener(async (changes, area) => {
+  if (area === "sync" && changes.webdavUrl) {
+    if (!String(changes.webdavUrl.newValue || "").trim()) {
+      await chrome.storage.local.set({ fingerprintAuto: false, cookieAuto: false });
+    }
+    await configureAutomaticAlarm();
+  }
   if (area === "sync" && changes.domainAllowlist) {
     await updateBackupForAllowlist(changes.domainAllowlist.oldValue || "", changes.domainAllowlist.newValue || "");
     await reconcileFingerprintAllowlist(changes.domainAllowlist.oldValue || "", changes.domainAllowlist.newValue || "");
@@ -105,6 +112,12 @@ async function handleMessage(message) {
         detail: `Actual local fingerprint; FingerprintJS components: ${fingerprintComponentCount(fingerprint)}` });
       return { ok: true, fingerprint };
     }
+    case "getSnapshotExportPreview": return getSnapshotExportPreview();
+    case "createSnapshotExport": return createSnapshotExport(message.collected);
+    case "inspectSnapshotImport": return inspectSnapshotImport(message.contentBase64);
+    case "importSnapshot": return importSnapshot(message.contentBase64);
+    case "setMasterState": return setFeatureState(message.feature, "enabled", Boolean(message.value));
+    case "setAutomaticState": return setFeatureState(message.feature, "auto", Boolean(message.value));
     case "setFeatureState": return setFeatureState(message.feature, message.key, Boolean(message.value));
     case "uploadFingerprint": return uploadFingerprint(true);
     case "downloadFingerprint": return downloadFingerprint(true);
@@ -210,7 +223,7 @@ async function listRemoteCookieDomains(config) {
 }
 
 function groupCookiesByDomain(cookies) {
-  const groups = {};
+  const groups = Object.create(null);
   for (const cookie of cookies) (groups[cookie.domain] ||= []).push(cookie);
   return groups;
 }
@@ -242,6 +255,196 @@ async function captureActualFingerprint() {
   const complete = fingerprints.find((fingerprint) => fingerprint.fingerprintJS?.result?.components);
   if (complete || fingerprints[0]) return complete || fingerprints[0];
   throw new Error("请先打开一个普通 HTTP/HTTPS 页面以读取浏览器实际指纹");
+}
+
+async function captureEffectiveFingerprint() {
+  const { fingerprintEnabled, cachedFingerprint } = await chrome.storage.local.get(["fingerprintEnabled", "cachedFingerprint"]);
+  if (fingerprintEnabled && cachedFingerprint?.fingerprint) return cachedFingerprint.fingerprint;
+  return captureActualFingerprint();
+}
+
+async function sha256Bytes(bytes) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+}
+
+function uint64Bytes(value) {
+  const bytes = new Uint8Array(8);
+  new DataView(bytes.buffer).setBigUint64(0, BigInt(value), false);
+  return bytes;
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(value) {
+  const binary = atob(String(value || ""));
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+function joinBytes(...parts) {
+  const result = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
+  let offset = 0;
+  for (const part of parts) { result.set(part, offset); offset += part.length; }
+  return result;
+}
+
+function xorBytes(bytes, key) {
+  return Uint8Array.from(bytes, (byte, index) => byte ^ key[index % key.length]);
+}
+
+function equalBytes(left, right) {
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1) difference |= left[index] ^ right[index];
+  return difference === 0;
+}
+
+function signatureFailure() {
+  return new Error("快照签名校验失败");
+}
+
+async function getSnapshotExportPreview() {
+  const config = await chrome.storage.sync.get(DEFAULTS);
+  const [cookies, fingerprint, device] = await Promise.all([
+    allAllowedCookies(config.domainAllowlist), captureEffectiveFingerprint(), chrome.runtime.getPlatformInfo()
+  ]);
+  const timestamp = Date.now();
+  const createdAt = new Date(timestamp).toISOString();
+  const domains = Object.fromEntries(Object.entries(groupCookiesByDomain(cookies)).map(([domain, domainCookies]) => [domain, {
+    schemaVersion: 3, domain, updatedAt: createdAt, cookies: domainCookies
+  }]));
+  const unsigned = {
+    schemaVersion: 1,
+    extensionVersion: chrome.runtime.getManifest().version,
+    device,
+    timestamp,
+    data: {
+      cookies: { schemaVersion: 3, domains },
+      fingerprint: fingerprint ? { schemaVersion: 3, updatedAt: createdAt, fingerprint } : null
+    }
+  };
+  return { ok: true, cookieCount: cookies.length, collected: unsigned };
+}
+
+function validateCollectedExport(unsigned) {
+  if (!unsigned || unsigned.schemaVersion !== 1 || typeof unsigned.extensionVersion !== "string"
+    || !Number.isSafeInteger(unsigned.timestamp) || typeof unsigned.device?.os !== "string" || typeof unsigned.device?.arch !== "string"
+    || unsigned.data?.cookies?.schemaVersion !== 3 || !unsigned.data.cookies.domains
+    || typeof unsigned.data.cookies.domains !== "object" || Array.isArray(unsigned.data.cookies.domains)
+    || !unsigned.data.fingerprint?.fingerprint || typeof unsigned.data.fingerprint.fingerprint !== "object") {
+    throw new Error("导出快照无效，请重新导出");
+  }
+  const cookies = [];
+  for (const [domain, domainPayload] of Object.entries(unsigned.data.cookies.domains)) {
+    if (domainPayload?.domain !== domain || !Array.isArray(domainPayload.cookies)
+      || domainPayload.cookies.some((cookie) => !cookie || cookie.domain !== domain || typeof cookie.name !== "string" || typeof cookie.value !== "string")) {
+      throw new Error("导出快照无效，请重新导出");
+    }
+    cookies.push(...domainPayload.cookies);
+  }
+  return cookies;
+}
+
+async function createSnapshotExport(unsigned) {
+  const cookies = validateCollectedExport(unsigned);
+  const timestampBytes = uint64Bytes(unsigned.timestamp);
+  const unsignedBytes = new TextEncoder().encode(JSON.stringify(unsigned));
+  const [signature, xorKey] = await Promise.all([sha256Bytes(unsignedBytes), sha256Bytes(timestampBytes)]);
+  const contentBase64 = bytesToBase64(joinBytes(SNAPSHOT_MAGIC, timestampBytes, signature, xorBytes(unsignedBytes, xorKey)));
+  await ActivityLogger.info({ mode: "MANUAL", action: "Snapshot Export", reason: "Popup export button",
+    domains: Object.keys(unsigned.data.cookies.domains), detail: `${cookies.length} cookies and fingerprint exported` });
+  return { ok: true, contentBase64, filename: `shared-browser.snapshot.${unsigned.timestamp}.sbn`, cookieCount: cookies.length };
+}
+
+async function decodeSnapshot(contentBase64) {
+  try {
+    const bytes = base64ToBytes(contentBase64);
+    const prefixLength = SNAPSHOT_MAGIC.length + 8 + 32;
+    if (bytes.length <= prefixLength || !equalBytes(bytes.subarray(0, SNAPSHOT_MAGIC.length), SNAPSHOT_MAGIC)) throw signatureFailure();
+    const timestampOffset = SNAPSHOT_MAGIC.length;
+    const timestampBytes = bytes.slice(timestampOffset, timestampOffset + 8);
+    const signature = bytes.slice(timestampOffset + 8, prefixLength);
+    const encrypted = bytes.subarray(prefixLength);
+    const headerTimestampBigInt = new DataView(timestampBytes.buffer).getBigUint64(0, false);
+    if (headerTimestampBigInt > BigInt(Number.MAX_SAFE_INTEGER)) throw signatureFailure();
+    const headerTimestamp = Number(headerTimestampBigInt);
+    const xorKey = await sha256Bytes(timestampBytes);
+    const unsignedBytes = xorBytes(encrypted, xorKey);
+    if (!equalBytes(signature, await sha256Bytes(unsignedBytes))) throw signatureFailure();
+    const payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(unsignedBytes));
+    if (payload?.timestamp !== headerTimestamp) throw signatureFailure();
+    return payload;
+  } catch {
+    throw signatureFailure();
+  }
+}
+
+async function parseSnapshotImport(contentBase64) {
+  const payload = await decodeSnapshot(contentBase64);
+  const currentSource = typeof payload?.device?.os === "string" && payload.device.os.trim()
+    && typeof payload.device.arch === "string" && payload.device.arch.trim();
+  if (payload?.schemaVersion !== 1 || !currentSource || !Number.isSafeInteger(payload.timestamp)
+    || !payload.data || typeof payload.data !== "object") throw signatureFailure();
+  const config = await chrome.storage.sync.get(DEFAULTS);
+  if (payload.data.cookies != null) {
+    if (payload.data.cookies?.schemaVersion !== 3 || !payload.data.cookies.domains || typeof payload.data.cookies.domains !== "object" || Array.isArray(payload.data.cookies.domains)) {
+      throw signatureFailure();
+    }
+    for (const [domain, domainPayload] of Object.entries(payload.data.cookies.domains)) {
+      if (domainPayload?.domain !== domain || !Array.isArray(domainPayload.cookies)
+        || domainPayload.cookies.some((cookie) => !cookie || cookie.domain !== domain || typeof cookie.name !== "string" || typeof cookie.value !== "string")) {
+        throw signatureFailure();
+      }
+    }
+  }
+  const cookies = cachedCookieList(payload.data.cookies, config.domainAllowlist);
+  let fingerprint;
+  try { fingerprint = payload.data.fingerprint == null ? null : normalizeFingerprintPayload(payload.data.fingerprint); }
+  catch { throw signatureFailure(); }
+  if (!cookies.length && !fingerprint) throw new Error("文件中没有匹配当前白名单的 Cookie 或指纹");
+  return { payload, cookies, fingerprint, config };
+}
+
+async function inspectSnapshotImport(contentBase64) {
+  const { payload, cookies, fingerprint } = await parseSnapshotImport(contentBase64);
+  const source = `${payload.device.os}-${payload.device.arch}`;
+  return { ok: true, source, timestamp: payload.timestamp, extensionVersion: payload.extensionVersion || "未知",
+    cookieCount: cookies.length, hasFingerprint: Boolean(fingerprint) };
+}
+
+async function importSnapshot(contentBase64) {
+  const { payload, cookies, fingerprint, config } = await parseSnapshotImport(contentBase64);
+  const importedAt = new Date().toISOString();
+  const sourceUpdatedAt = new Date(payload.timestamp).toISOString();
+  const values = {};
+  if (payload.data.cookies) {
+    values.cachedCookies = { schemaVersion: 3, domains: Object.fromEntries(Object.entries(groupCookiesByDomain(cookies)).map(([domain, domainCookies]) => [domain, {
+      schemaVersion: 3, domain, updatedAt: sourceUpdatedAt, cookies: domainCookies
+    }])) };
+    values.cookieLastSyncAt = importedAt;
+  }
+  if (fingerprint) {
+    values.cachedFingerprint = fingerprint;
+    values.fingerprintLastSyncAt = importedAt;
+  }
+  await chrome.storage.local.set(values);
+  const state = await chrome.storage.local.get(STATE_DEFAULTS);
+  let appliedCookies = 0;
+  if (payload.data.cookies && state.cookieEnabled) appliedCookies = await replaceAllowedCookies(cookies, config.domainAllowlist);
+  if (fingerprint && state.fingerprintEnabled) await applyFingerprintToAllowedTabs(fingerprint.fingerprint);
+  const appliedEnvironment = Boolean((payload.data.cookies && state.cookieEnabled) || (fingerprint && state.fingerprintEnabled));
+  const importedItems = `${cookies.length} 个 Cookie${fingerprint ? " 和指纹" : ""}`;
+  await ActivityLogger.info({ mode: "MANUAL", action: appliedEnvironment ? "Snapshot Import & Apply" : "Snapshot Import",
+    reason: "Popup import button", domains: [...new Set(cookies.map((cookie) => cookie.domain))],
+    detail: `${cookies.length} cookies and ${fingerprint ? "fingerprint" : "no fingerprint"} imported${state.cookieEnabled ? `; ${appliedCookies} cookies applied` : ""}` });
+  return { ok: true, message: payload.data.cookies && state.cookieEnabled
+    ? `已导入 ${importedItems}，并应用 ${appliedCookies} 个 Cookie`
+    : `已导入 ${importedItems}到本地缓存` };
 }
 
 function normalizeFingerprintPayload(payload) {
@@ -521,6 +724,22 @@ async function setFeatureState(feature, key, value) {
   const storageKey = `${feature}${key[0].toUpperCase()}${key.slice(1)}`;
   const previous = await chrome.storage.local.get({ [storageKey]: false });
   if (previous[storageKey] === value) return { ok: true, message: "设置未变化" };
+  const webdavConfigured = Boolean((await chrome.storage.sync.get("webdavUrl")).webdavUrl);
+  if (key === "auto" && value && !webdavConfigured) throw new Error("请先配置 WebDAV");
+
+  let cookieBackup;
+  if (key === "enabled" && value) {
+    if (feature === "cookie") {
+      const config = await chrome.storage.sync.get(DEFAULTS);
+      cookieBackup = await allAllowedCookies(config.domainAllowlist);
+    }
+    if (webdavConfigured) {
+      const reason = "Master switch enabled; WebDAV configured";
+      if (feature === "fingerprint") await downloadFingerprint(true, reason);
+      else await downloadCookies(true, reason);
+    }
+  }
+
   await chrome.storage.local.set({ [storageKey]: value });
   await configureAutomaticAlarm();
   if (feature === "fingerprint" && key === "enabled") {
@@ -529,20 +748,18 @@ async function setFeatureState(feature, key, value) {
       await ActivityLogger.info({ mode: "MANUAL", action: "Fingerprint Restore", reason: "Master switch disabled", detail: "Original page-visible fingerprint restored" });
     }
     else {
-      const { cachedFingerprint, fingerprintAuto } = await chrome.storage.local.get(["cachedFingerprint", "fingerprintAuto"]);
+      const { cachedFingerprint } = await chrome.storage.local.get("cachedFingerprint");
       if (cachedFingerprint?.fingerprint) {
         await applyFingerprintToAllowedTabs(cachedFingerprint.fingerprint);
-        await ActivityLogger.info({ mode: "MANUAL", action: "Fingerprint Apply", reason: "Master switch enabled; local cache", detail: "Local cache -> all allowed pages" });
+        await ActivityLogger.info({ mode: "MANUAL", action: "Fingerprint Apply",
+          reason: webdavConfigured ? "Master switch enabled; fetched cache" : "Master switch enabled; local cache",
+          detail: "Local cache -> all allowed pages" });
       }
-      if (fingerprintAuto) {
-        await runAutomatic("Fingerprint Fetch & Apply", "Master switch enabled; automatic option enabled",
-          () => downloadFingerprint(false, "Master switch enabled; automatic option enabled"));
-      } else if (!cachedFingerprint?.fingerprint) await downloadFingerprint(true, "Master switch enabled; cache missing");
     }
   }
   if (feature === "fingerprint" && key === "auto" && value) {
     const { fingerprintEnabled } = await chrome.storage.local.get("fingerprintEnabled");
-    if (fingerprintEnabled) {
+    if (fingerprintEnabled && webdavConfigured) {
       await runAutomatic("Fingerprint Fetch & Apply", "Automatic option enabled while master switch active",
         () => downloadFingerprint(false, "Automatic option enabled while master switch active"));
     }
@@ -550,25 +767,18 @@ async function setFeatureState(feature, key, value) {
   if (feature === "cookie" && key === "enabled") {
     const config = await chrome.storage.sync.get(DEFAULTS);
     if (value) {
-      const backup = await allAllowedCookies(config.domainAllowlist);
+      const backup = cookieBackup || [];
       await chrome.storage.local.set({ cookieBackup: backup });
       await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Backup", reason: "Master switch enabled", domains: [...new Set(backup.map((cookie) => cookie.domain))], detail: `${backup.length} cookies backed up` });
-      const { cachedCookies, cookieAuto } = await chrome.storage.local.get(["cachedCookies", "cookieAuto"]);
+      const { cachedCookies } = await chrome.storage.local.get("cachedCookies");
       const cachedList = cachedCookies ? cachedCookieList(cachedCookies, config.domainAllowlist) : [];
       const applyDiff = diffCookies(backup, cachedList);
-      const applied = await replaceAllowedCookies(cachedList, config.domainAllowlist);
+      const applied = cachedCookies ? await replaceAllowedCookies(cachedList, config.domainAllowlist) : 0;
       if (cachedCookies) {
-        await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Apply", reason: "Master switch enabled; local cache",
+        await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Apply",
+          reason: webdavConfigured ? "Master switch enabled; fetched cache" : "Master switch enabled; local cache",
           domains: changedCookieDomains(backup, cachedList), detail: cookieDiffDetail(applyDiff, `${applied} cookies applied`) });
       }
-      else {
-        await ActivityLogger.info({ mode: "MANUAL", action: "Cookie Apply", reason: "Master switch enabled; cache missing",
-          domains: changedCookieDomains(backup, []), detail: cookieDiffDetail(applyDiff, "Allowed Cookie scope cleared before remote Fetch") });
-      }
-      if (cookieAuto) {
-        await runAutomatic("Cookie Fetch / Upload check", "Master switch enabled; automatic option enabled",
-          () => syncCookiesBidirectional("Master switch enabled; automatic option enabled"));
-      } else if (!cachedCookies) await downloadCookies(true, "Master switch enabled; cache missing");
     } else {
       const { cookieBackup } = await chrome.storage.local.get("cookieBackup");
       const backup = cookieBackup || [];
@@ -581,7 +791,7 @@ async function setFeatureState(feature, key, value) {
   }
   if (feature === "cookie" && key === "auto" && value) {
     const { cookieEnabled } = await chrome.storage.local.get("cookieEnabled");
-    if (cookieEnabled) {
+    if (cookieEnabled && webdavConfigured) {
       await runAutomatic("Cookie Fetch / Upload check", "Automatic option enabled while master switch active",
         () => syncCookiesBidirectional("Automatic option enabled while master switch active"));
     }
@@ -634,6 +844,7 @@ async function configureAutomaticAlarm() {
     chrome.storage.local.get(STATE_DEFAULTS)
   ]);
   await chrome.alarms.clear("automatic-sync");
+  if (!config.webdavUrl) return;
   const fingerprintAutomatic = state.fingerprintEnabled && state.fingerprintAuto;
   const cookieAutomatic = state.cookieEnabled && state.cookieAuto;
   if (!fingerprintAutomatic && !cookieAutomatic) return;
@@ -695,6 +906,7 @@ function messageOperation(type) {
     captureActualFingerprintDetails: "Fingerprint Capture",
     downloadCookies: "Cookie Fetch", uploadAllowlist: "Allowlist Upload", uploadAllowlistFile: "Allowlist Upload",
     downloadAllowlist: "Allowlist Fetch", downloadAllowlistFile: "Allowlist Fetch",
+    setMasterState: "Update master state", setAutomaticState: "Update automatic state",
     setFeatureState: "Update feature state", clearCache: "Clear cache",
     testWebdav: "WebDAV test", settingsSaved: "Save settings", clearLogs: "Clear logs", getLogs: "Read logs" })[type];
   if (operation) return operation;

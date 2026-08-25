@@ -635,9 +635,14 @@
     return !font && !fontFamily && !fontSize ? "default" : null;
   }
 
+  function framePrototype(targetWindow, constructorName) {
+    try { return targetWindow?.[constructorName]?.prototype || null; }
+    catch { return null; }
+  }
+
   function patchFontPreferenceWindow(targetWindow, snapshot) {
     if (!snapshot || snapshot.error) return;
-    const prototype = targetWindow?.Element?.prototype;
+    const prototype = framePrototype(targetWindow, "Element");
     if (!prototype || prototype.__sharedBrowserFontPreferencesPatched) return;
     const originalRect = prototype.getBoundingClientRect;
     try { Object.defineProperty(prototype, "__sharedBrowserFontPreferencesPatched", { configurable: true, value: true }); } catch {}
@@ -670,7 +675,7 @@
   }
 
   function patchFontDetectionWindow(targetWindow, fonts, measurements) {
-    const prototype = targetWindow?.HTMLElement?.prototype;
+    const prototype = framePrototype(targetWindow, "HTMLElement");
     if (!prototype || prototype.__sharedBrowserFontsPatched) return;
     const widthDescriptor = Object.getOwnPropertyDescriptor(prototype, "offsetWidth");
     const heightDescriptor = Object.getOwnPropertyDescriptor(prototype, "offsetHeight");

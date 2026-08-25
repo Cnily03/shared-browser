@@ -1,11 +1,22 @@
 const state = document.querySelector("#state");
 const toast = new ToastManager();
 const copyActualFingerprintButton = document.querySelector("#copyActualFingerprint");
-const controls = [...document.querySelectorAll("button[data-action], button[data-clear-cache], input[data-feature]")];
+const exportEnvironmentButton = document.querySelector("#exportEnvironment");
+const importEnvironmentButton = document.querySelector("#importEnvironment");
+const controls = [...document.querySelectorAll("button, input[data-feature]")];
+let webdavConfigured = false;
+let operationBusy = false;
 let copiedFingerprintTimer;
 document.querySelector("#popupVersion").textContent = `v${chrome.runtime.getManifest().version}`;
 
-function busy(value) { controls.forEach((control) => { control.disabled = value; }); }
+function updateControlAvailability() {
+  controls.forEach((control) => {
+    const remoteAction = control.matches("button[data-action]");
+    control.disabled = operationBusy || (!webdavConfigured && remoteAction);
+  });
+}
+
+function busy(value) { operationBusy = value; updateControlAvailability(); }
 
 function setRemoteButtonLoading(button, loading) {
   button.classList.toggle("is-loading", loading);
@@ -47,7 +58,9 @@ async function refresh() {
     const verb = element.dataset.time.includes("Upload") ? "上次上载" : "上次同步";
     element.textContent = `${verb}: ${formatTime(result[element.dataset.time])}`;
   });
+  webdavConfigured = Boolean(result.configured);
   state.textContent = result.configured ? "WebDAV 已配置" : "WebDAV 尚未配置";
+  updateControlAvailability();
 }
 
 function formatTime(value) {
@@ -61,19 +74,40 @@ function formatTime(value) {
 }
 
 document.querySelectorAll("button[data-action]").forEach((button) => button.addEventListener("click", () => call(button.dataset.action, button)));
-document.querySelectorAll("input[data-feature]").forEach((input) => input.addEventListener("change", async () => {
+async function persistFeatureState(input, type) {
   busy(true);
   try {
-    const result = await chrome.runtime.sendMessage({ type: "setFeatureState", feature: input.dataset.feature, key: input.dataset.key, value: input.checked });
+    const result = await chrome.runtime.sendMessage({ type, feature: input.dataset.feature, value: input.checked });
     if (!result?.ok) throw new Error(result?.error || "更新失败");
     toast.success(result.message);
     await refresh();
   } catch (error) {
-    input.checked = !input.checked;
+    try { await refresh(); }
+    catch { input.checked = !input.checked; }
     toast.error(error.message);
   }
   finally { busy(false); }
-}));
+}
+
+for (const input of document.querySelectorAll('input[data-feature][data-key="enabled"]')) {
+  input.addEventListener("change", (event) => {
+    toast.clear();
+    persistFeatureState(event.currentTarget, "setMasterState");
+  });
+}
+
+for (const input of document.querySelectorAll('input[data-feature][data-key="auto"]')) {
+  input.addEventListener("change", (event) => {
+    const target = event.currentTarget;
+    if (target.checked && !webdavConfigured) {
+      target.checked = false;
+      toast.error("请先配置 WebDAV");
+      return;
+    }
+    persistFeatureState(target, "setAutomaticState");
+  });
+}
+
 document.querySelectorAll("button[data-clear-cache]").forEach((button) => button.addEventListener("click", async () => {
   const now = Date.now();
   if (Number(button.dataset.armedUntil || 0) <= now) {
@@ -115,8 +149,16 @@ copyActualFingerprintButton.addEventListener("click", async () => {
   } catch (error) {
     toast.error(error.message);
   } finally {
-    copyActualFingerprintButton.disabled = false;
+    updateControlAvailability();
   }
 });
+function openSnapshotAction(action) {
+  const url = new URL(chrome.runtime.getURL("src/options.html"));
+  url.searchParams.set("action", action);
+  chrome.tabs.create({ url: url.href });
+}
+exportEnvironmentButton.addEventListener("click", () => openSnapshotAction("snapshot.export"));
+importEnvironmentButton.addEventListener("click", () => openSnapshotAction("snapshot.import"));
 document.querySelector("#options").addEventListener("click", () => chrome.runtime.openOptionsPage());
+updateControlAvailability();
 refresh().catch((error) => { state.textContent = "状态不可用"; toast.error(error.message); });
