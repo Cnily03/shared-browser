@@ -132,13 +132,13 @@ async function handleMessage(message) {
     case "clearLogs": return clearLogs();
     case "settingsSaved": await ActivityLogger.info({ mode: "MANUAL", action: "Save settings", reason: "Options save button" }); return { ok: true };
     case "testWebdav": return testWebdav(message.config);
-    default: throw new Error("未知操作");
+    default: throw new Error("Unknown operation");
   }
 }
 
 async function settings() {
   const value = await chrome.storage.sync.get(DEFAULTS);
-  if (!value.webdavUrl) throw new Error("请先配置 WebDAV 地址");
+  if (!value.webdavUrl) throw new Error("Configure a WebDAV URL first");
   return value;
 }
 
@@ -150,7 +150,7 @@ async function webdavRequest(method, url, body, allowMissing = false, extraHeade
   if (body !== undefined && !headers["Content-Type"]) headers["Content-Type"] = "application/json; charset=utf-8";
   const response = await fetch(url, { method, headers, body, cache: "no-store" });
   if (allowMissing && response.status === 404) return null;
-  if (!response.ok) throw new Error(`WebDAV ${method} 失败：HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`WebDAV ${method} failed: HTTP ${response.status}`);
   return response;
 }
 
@@ -158,7 +158,7 @@ async function putJson(url, value) { await webdavRequest("PUT", url, JSON.string
 async function getJson(url, allowMissing = false) {
   const response = await webdavRequest("GET", url, undefined, allowMissing);
   if (!response) return null;
-  try { return await response.json(); } catch { throw new Error("远程文件不是有效 JSON"); }
+  try { return await response.json(); } catch { throw new Error("The remote file is not valid JSON"); }
 }
 
 function webdavFormConfig(value) {
@@ -167,15 +167,15 @@ function webdavFormConfig(value) {
     username: String(value?.username || ""),
     password: String(value?.password || "")
   };
-  if (!config.webdavUrl) throw new Error("请先填写 WebDAV 地址");
+  if (!config.webdavUrl) throw new Error("Enter a WebDAV URL first");
   const parsed = new URL(config.webdavUrl);
-  if (!/^https?:$/.test(parsed.protocol)) throw new Error("WebDAV 地址必须使用 HTTP 或 HTTPS");
+  if (!/^https?:$/.test(parsed.protocol)) throw new Error("The WebDAV URL must use HTTP or HTTPS");
   return config;
 }
 
 function allowlistTransferConfig(value) {
   const config = { ...webdavFormConfig(value), allowlistFile: String(value?.allowlistFile || "").trim() };
-  if (!config.allowlistFile) throw new Error("请先填写白名单文件路径");
+  if (!config.allowlistFile) throw new Error("Enter an allowlist file path first");
   return config;
 }
 
@@ -187,7 +187,7 @@ async function uploadAllowlistFile(configValue, content) {
   const domains = parseDomainAllowlist(text);
   await ActivityLogger.info({ mode: "MANUAL", action: "Allowlist Upload", reason: "Options upload button", domains,
     detail: `${domains.length} rules uploaded to ${config.allowlistFile}` });
-  return { ok: true, message: "白名单已上传" };
+  return { ok: true, message: "Allowlist uploaded" };
 }
 
 async function downloadAllowlistFile(configValue) {
@@ -197,7 +197,7 @@ async function downloadAllowlistFile(configValue) {
   const domains = parseDomainAllowlist(content);
   await ActivityLogger.info({ mode: "MANUAL", action: "Allowlist Fetch", reason: "Options download button", domains,
     detail: `${domains.length} rules fetched from ${config.allowlistFile}` });
-  return { ok: true, message: "白名单已下载，请确认后保存设置", content };
+  return { ok: true, message: "Allowlist downloaded. Review it, then save the settings.", content };
 }
 
 async function ensureCookieDirectory(config) {
@@ -254,7 +254,7 @@ async function captureActualFingerprint() {
   const fingerprints = results.filter((result) => result.status === "fulfilled" && result.value).map((result) => result.value);
   const complete = fingerprints.find((fingerprint) => fingerprint.fingerprintJS?.result?.components);
   if (complete || fingerprints[0]) return complete || fingerprints[0];
-  throw new Error("请先打开一个普通 HTTP/HTTPS 页面以读取浏览器实际指纹");
+  throw new Error("Open a regular HTTP/HTTPS page first to read the actual browser fingerprint");
 }
 
 async function captureEffectiveFingerprint() {
@@ -305,7 +305,7 @@ function equalBytes(left, right) {
 }
 
 function signatureFailure() {
-  return new Error("快照签名校验失败");
+  return new Error("Snapshot signature verification failed");
 }
 
 async function getSnapshotExportPreview() {
@@ -337,13 +337,13 @@ function validateCollectedExport(unsigned) {
     || unsigned.data?.cookies?.schemaVersion !== 3 || !unsigned.data.cookies.domains
     || typeof unsigned.data.cookies.domains !== "object" || Array.isArray(unsigned.data.cookies.domains)
     || !unsigned.data.fingerprint?.fingerprint || typeof unsigned.data.fingerprint.fingerprint !== "object") {
-    throw new Error("导出快照无效，请重新导出");
+    throw new Error("Invalid export snapshot. Export it again.");
   }
   const cookies = [];
   for (const [domain, domainPayload] of Object.entries(unsigned.data.cookies.domains)) {
     if (domainPayload?.domain !== domain || !Array.isArray(domainPayload.cookies)
       || domainPayload.cookies.some((cookie) => !cookie || cookie.domain !== domain || typeof cookie.name !== "string" || typeof cookie.value !== "string")) {
-      throw new Error("导出快照无效，请重新导出");
+      throw new Error("Invalid export snapshot. Export it again.");
     }
     cookies.push(...domainPayload.cookies);
   }
@@ -406,14 +406,14 @@ async function parseSnapshotImport(contentBase64) {
   let fingerprint;
   try { fingerprint = payload.data.fingerprint == null ? null : normalizeFingerprintPayload(payload.data.fingerprint); }
   catch { throw signatureFailure(); }
-  if (!cookies.length && !fingerprint) throw new Error("文件中没有匹配当前白名单的 Cookie 或指纹");
+  if (!cookies.length && !fingerprint) throw new Error("The file contains no cookies matching the current allowlist and no fingerprint");
   return { payload, cookies, fingerprint, config };
 }
 
 async function inspectSnapshotImport(contentBase64) {
   const { payload, cookies, fingerprint } = await parseSnapshotImport(contentBase64);
   const source = `${payload.device.os}-${payload.device.arch}`;
-  return { ok: true, source, timestamp: payload.timestamp, extensionVersion: payload.extensionVersion || "未知",
+  return { ok: true, source, timestamp: payload.timestamp, extensionVersion: payload.extensionVersion || "Unknown",
     cookieCount: cookies.length, hasFingerprint: Boolean(fingerprint) };
 }
 
@@ -438,22 +438,22 @@ async function importSnapshot(contentBase64) {
   if (payload.data.cookies && state.cookieEnabled) appliedCookies = await replaceAllowedCookies(cookies, config.domainAllowlist);
   if (fingerprint && state.fingerprintEnabled) await applyFingerprintToAllowedTabs(fingerprint.fingerprint);
   const appliedEnvironment = Boolean((payload.data.cookies && state.cookieEnabled) || (fingerprint && state.fingerprintEnabled));
-  const importedItems = `${cookies.length} 个 Cookie${fingerprint ? " 和指纹" : ""}`;
+  const importedItems = `${cookies.length} cookies${fingerprint ? " and a fingerprint" : ""}`;
   await ActivityLogger.info({ mode: "MANUAL", action: appliedEnvironment ? "Snapshot Import & Apply" : "Snapshot Import",
     reason: "Popup import button", domains: [...new Set(cookies.map((cookie) => cookie.domain))],
     detail: `${cookies.length} cookies and ${fingerprint ? "fingerprint" : "no fingerprint"} imported${state.cookieEnabled ? `; ${appliedCookies} cookies applied` : ""}` });
   return { ok: true, message: payload.data.cookies && state.cookieEnabled
-    ? `已导入 ${importedItems}，并应用 ${appliedCookies} 个 Cookie`
-    : `已导入 ${importedItems}到本地缓存` };
+    ? `Imported ${importedItems} and applied ${appliedCookies} cookies`
+    : `Imported ${importedItems} into the local cache` };
 }
 
 function normalizeFingerprintPayload(payload) {
-  if (!payload || typeof payload !== "object") throw new Error("不支持的指纹文件格式");
+  if (!payload || typeof payload !== "object") throw new Error("Unsupported fingerprint file format");
   if (payload.schemaVersion >= 2 && payload.fingerprint) return { ...payload, schemaVersion: 3 };
   if (payload.schemaVersion === 1 || payload.userAgent || payload.navigator) {
     return { schemaVersion: 3, updatedAt: payload.capturedAt || new Date(0).toISOString(), fingerprint: payload };
   }
-  throw new Error("不支持的指纹文件格式");
+  throw new Error("Unsupported fingerprint file format");
 }
 
 function fingerprintComponentCount(fingerprint) {
@@ -473,8 +473,8 @@ async function uploadFingerprint(manual, reason = manual ? "Popup upload button"
   const componentDetail = componentCount ? `; FingerprintJS components: ${componentCount}` : "; FingerprintJS global API not detected";
   await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: fingerprintEnabled ? "Fingerprint Upload & Apply" : "Fingerprint Upload", reason, detail: `${fingerprintEnabled ? "Actual fingerprint -> remote, cache, and allowed pages" : "Actual fingerprint -> remote and local cache"}${componentDetail}` });
   return { ok: true, message: manual
-    ? componentCount ? `实际指纹已上载，包含 ${componentCount} 个 FingerprintJS 组件` : "实际指纹已上载；当前页面未检测到 FingerprintJS 全局组件"
-    : "实际指纹已自动上载" };
+    ? componentCount ? `Actual fingerprint uploaded with ${componentCount} FingerprintJS components` : "Actual fingerprint uploaded; no global FingerprintJS components were detected on the current page"
+    : "Actual fingerprint uploaded automatically" };
 }
 
 async function downloadFingerprint(manual, reason = manual ? "Popup Fetch button" : "Automatic trigger") {
@@ -482,7 +482,7 @@ async function downloadFingerprint(manual, reason = manual ? "Popup Fetch button
   const payload = await getJson(joinUrl(config.webdavUrl, config.fingerprintFile), !manual);
   if (!payload) {
     await ActivityLogger.warn({ mode: manual ? "MANUAL" : "AUTO", action: "Fingerprint Fetch", reason, detail: "No remote cache" });
-    return { ok: true, message: "远程暂无指纹缓存" };
+    return { ok: true, message: "No remote fingerprint cache is available" };
   }
   const normalized = normalizeFingerprintPayload(payload);
   await chrome.storage.local.set({ cachedFingerprint: normalized });
@@ -490,7 +490,7 @@ async function downloadFingerprint(manual, reason = manual ? "Popup Fetch button
   const { fingerprintEnabled } = await chrome.storage.local.get(STATE_DEFAULTS);
   if (fingerprintEnabled) await applyFingerprintToAllowedTabs(normalized.fingerprint);
   await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: fingerprintEnabled ? "Fingerprint Fetch & Apply" : "Fingerprint Fetch", reason, detail: fingerprintEnabled ? "Remote -> cache -> allowed pages" : "Remote -> local cache" });
-  return { ok: true, message: fingerprintEnabled ? "远程指纹已载入并应用" : "远程指纹已载入本地缓存" };
+  return { ok: true, message: fingerprintEnabled ? "Remote fingerprint loaded and applied" : "Remote fingerprint loaded into the local cache" };
 }
 
 async function applyCachedFingerprint(tabId) {
@@ -607,7 +607,7 @@ async function uploadCookies(manual, changedDomains = null, reason = manual ? "P
   await chrome.storage.local.set({ cachedCookies: cache, cookieLastUploadAt: timestamp });
   await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Upload", reason, domains: changedDomainsForLog,
     detail: cookieDiffDetail(uploadDiff, `${cookies.length} cookies inspected`) });
-  return { ok: true, message: `${manual ? "已上载" : "已自动上载"} ${cookies.length} 个 Cookie，涉及 ${Object.keys(localGroups).length} 个域名` };
+  return { ok: true, message: `${manual ? "Uploaded" : "Automatically uploaded"} ${cookies.length} cookies across ${Object.keys(localGroups).length} domains` };
 }
 
 async function downloadCookies(manual, reason = manual ? "Popup Fetch button" : "Automatic trigger") {
@@ -618,7 +618,7 @@ async function downloadCookies(manual, reason = manual ? "Popup Fetch button" : 
   if (!remoteDomains.length) {
     await ActivityLogger.warn({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", reason,
       detail: cookieDiffDetail({ added: 0, removed: 0, updated: 0 }, "No remote files matching allowlist") });
-    return { ok: true, message: "远程暂无匹配白名单的 Cookie 缓存" };
+    return { ok: true, message: "No remote cookie cache matches the allowlist" };
   }
   let adopted = 0;
   const adoptedDomains = [];
@@ -626,7 +626,7 @@ async function downloadCookies(manual, reason = manual ? "Popup Fetch button" : 
   for (const domain of remoteDomains) {
     const remote = await getJson(joinUrl(config.webdavUrl, config.cookieDirectory, `${domain}.json`), true);
     if (!remote) continue;
-    if (!Array.isArray(remote.cookies) || remote.domain !== domain) throw new Error(`远程 Cookie 文件 ${domain}.json 格式无效`);
+    if (!Array.isArray(remote.cookies) || remote.domain !== domain) throw new Error(`Remote cookie file ${domain}.json has an invalid format`);
     const payload = { ...remote, cookies: remote.cookies.filter((cookie) => cookie.domain === domain && domainAllowed(cookie.domain, config.domainAllowlist)) };
     const local = cache.domains[domain];
     if (!manual && local?.updatedAt && Date.parse(payload.updatedAt || 0) <= Date.parse(local.updatedAt || 0)) continue;
@@ -639,7 +639,7 @@ async function downloadCookies(manual, reason = manual ? "Popup Fetch button" : 
   if (!adopted) {
     await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", reason,
       detail: cookieDiffDetail({ added: 0, removed: 0, updated: 0 }, "Local cache is up to date") });
-    return { ok: true, message: "本地已是最新 Cookie" };
+    return { ok: true, message: "Local cookies are already up to date" };
   }
   await chrome.storage.local.set({ cookieLastSyncAt: new Date().toISOString() });
   await chrome.storage.local.set({ cachedCookies: cache });
@@ -648,11 +648,11 @@ async function downloadCookies(manual, reason = manual ? "Popup Fetch button" : 
     const applied = await replaceAllowedCookies(cookieList, config.domainAllowlist);
     await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch & Apply", reason, domains: adoptedDomains,
       detail: cookieDiffDetail(fetchDiff, `${applied} cookies applied`) });
-    return { ok: true, message: `已载入 ${adopted} 个域名，并应用 ${applied} 个 Cookie` };
+    return { ok: true, message: `Loaded ${adopted} domains and applied ${applied} cookies` };
   }
   await ActivityLogger.info({ mode: manual ? "MANUAL" : "AUTO", action: "Cookie Fetch", reason, domains: adoptedDomains,
     detail: cookieDiffDetail(fetchDiff, "Fetched to cache; master switch off") });
-  return { ok: true, message: `已载入 ${adopted} 个域名到本地缓存；未改动浏览器 Cookie` };
+  return { ok: true, message: `Loaded ${adopted} domains into the local cache; browser cookies were not changed` };
 }
 
 async function replaceAllowedCookies(cookies, allowlist) {
@@ -688,7 +688,7 @@ async function replaceAllowedCookies(cookies, allowlist) {
     suppressCookieEventsUntil = Date.now() + 2000;
     internalCookieWrites -= 1;
   }
-  if (failures.length) throw new Error(`有 ${failures.length} 个 Cookie 替换失败：${failures.slice(0, 3).join("；")}`);
+  if (failures.length) throw new Error(`Failed to replace ${failures.length} cookies: ${failures.slice(0, 3).join("; ")}`);
   const written = await allAllowedCookies(allowlist, targetStoreId);
   const writtenMap = new Map(written.map((cookie) => [cookieKey(cookie), cookie.value]));
   const targetKeys = new Set(validCookies.map(cookieKey));
@@ -696,7 +696,7 @@ async function replaceAllowedCookies(cookies, allowlist) {
   const unexpected = written.filter((cookie) => !targetKeys.has(cookieKey(cookie)));
   if (missing.length || unexpected.length) {
     const examples = [...missing, ...unexpected].slice(0, 3).map((cookie) => `${cookie.domain} ${cookie.name}`).join("；");
-    throw new Error(`Cookie 替换后验证失败：缺少 ${missing.length} 个，多出 ${unexpected.length} 个${examples ? `：${examples}` : ""}`);
+    throw new Error(`Cookie replacement verification failed: ${missing.length} missing, ${unexpected.length} unexpected${examples ? `: ${examples}` : ""}`);
   }
   return applied;
 }
@@ -716,16 +716,16 @@ async function syncCookiesBidirectional(reason = "Automatic trigger") {
   if (comparableCookies(current) !== comparableCookies(cached)) {
     return uploadCookies(false, changedCookieDomains(cached, current), reason);
   }
-  return { ok: true, message: "Cookie 已是最新状态" };
+  return { ok: true, message: "Cookies are already up to date" };
 }
 
 async function setFeatureState(feature, key, value) {
-  if (!['fingerprint', 'cookie'].includes(feature) || !['enabled', 'auto'].includes(key)) throw new Error("无效开关");
+  if (!['fingerprint', 'cookie'].includes(feature) || !['enabled', 'auto'].includes(key)) throw new Error("Invalid switch");
   const storageKey = `${feature}${key[0].toUpperCase()}${key.slice(1)}`;
   const previous = await chrome.storage.local.get({ [storageKey]: false });
-  if (previous[storageKey] === value) return { ok: true, message: "设置未变化" };
+  if (previous[storageKey] === value) return { ok: true, message: "Setting unchanged" };
   const webdavConfigured = Boolean((await chrome.storage.sync.get("webdavUrl")).webdavUrl);
-  if (key === "auto" && value && !webdavConfigured) throw new Error("请先配置 WebDAV");
+  if (key === "auto" && value && !webdavConfigured) throw new Error("Configure WebDAV first");
 
   let cookieBackup;
   if (key === "enabled" && value) {
@@ -796,7 +796,7 @@ async function setFeatureState(feature, key, value) {
         () => syncCookiesBidirectional("Automatic option enabled while master switch active"));
     }
   }
-  return { ok: true, message: "设置已更新" };
+  return { ok: true, message: "Setting updated" };
 }
 
 async function updateBackupForAllowlist(oldList, newList) {
@@ -869,21 +869,21 @@ async function clearCache(feature) {
   if (feature === "fingerprint") {
     await chrome.storage.local.remove(["cachedFingerprint", "fingerprintLastSyncAt", "fingerprintLastUploadAt"]);
     await ActivityLogger.info({ mode: "MANUAL", action: "Clear fingerprint cache", reason: "Popup cache link" });
-    return { ok: true, message: "指纹缓存已清空；当前已打开页面不会立即变更" };
+    return { ok: true, message: "Fingerprint cache cleared; currently open pages will not change immediately" };
   }
   if (feature === "cookie") {
     await chrome.storage.local.remove(["cachedCookies", "cookieLastSyncAt", "cookieLastUploadAt"]);
     await ActivityLogger.info({ mode: "MANUAL", action: "Clear Cookie cache", reason: "Popup cache link" });
-    return { ok: true, message: "Cookie 共享缓存已清空；当前浏览器 Cookie 未被改动" };
+    return { ok: true, message: "Shared cookie cache cleared; current browser cookies were not changed" };
   }
-  throw new Error("未知缓存类型");
+  throw new Error("Unknown cache type");
 }
 
 async function testWebdav(configValue) {
   const config = configValue ? webdavFormConfig(configValue) : await settings();
   await webdavRequest("PROPFIND", config.webdavUrl, undefined, false, {}, config);
   await ActivityLogger.info({ mode: "MANUAL", action: "WebDAV test", reason: "Options test button", detail: "Connection successful" });
-  return { ok: true, message: "WebDAV 连接成功" };
+  return { ok: true, message: "WebDAV connection successful" };
 }
 
 async function runAutomatic(action, reason, operation, domains = []) {
@@ -921,5 +921,5 @@ async function getLogs() {
 
 async function clearLogs() {
   await chrome.storage.local.set({ activityLogs: [] });
-  return { ok: true, message: "日志已清空" };
+  return { ok: true, message: "Activity log cleared" };
 }

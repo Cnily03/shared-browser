@@ -35,7 +35,7 @@ function createRuntime() {
   return { context, dispatch: (data) => listeners.message({ source: sandbox, data }) };
 }
 
-test("页面全局 FingerprintJS 返回远程 visitorId 和完整 components", async () => {
+test("the page-global FingerprintJS returns the remote visitorId and complete components", async () => {
   const { context, dispatch } = createRuntime();
   context.FingerprintJS = {
     async load() {
@@ -61,7 +61,7 @@ test("页面全局 FingerprintJS 返回远程 visitorId 和完整 components", a
   assert.equal(restored.visitorId, "actual-id");
 });
 
-test("从任一远程字体列表删除字体后 FingerprintJS 不再返回该字体", async () => {
+test("FingerprintJS no longer returns a font removed from either remote font list", async () => {
   const { context, dispatch } = createRuntime();
   context.FingerprintJS = {
     async load() {
@@ -110,7 +110,7 @@ test("从任一远程字体列表删除字体后 FingerprintJS 不再返回该�
   assert.equal(reverse.visitorId, "another-old-id");
 });
 
-test("FingerprintJS 首次加载会等待缓存应用完成", async () => {
+test("the initial FingerprintJS load waits for the cache to be applied", async () => {
   const { context, dispatch } = createRuntime();
   let loadCalled = false;
   context.FingerprintJS = {
@@ -127,7 +127,7 @@ test("FingerprintJS 首次加载会等待缓存应用完成", async () => {
   assert.equal(loadCalled, true);
 });
 
-test("字体检测 iframe 的 onload 会等待远程 fonts Apply", async () => {
+test("the font-detection iframe onload waits for remote fonts to be applied", async () => {
   const { context, dispatch } = createRuntime();
   let loaded = false;
   const iframe = {
@@ -150,7 +150,7 @@ test("字体检测 iframe 的 onload 会等待远程 fonts Apply", async () => {
   assert.equal(loaded, true);
 });
 
-test("指纹快照覆盖 FingerprintJS 的主要可见信号", () => {
+test("the fingerprint snapshot covers the primary FingerprintJS-visible signals", () => {
   for (const token of [
     "userAgentData", "plugins", "devicePixelRatio", "captureCanvas", "captureWebgl", "captureAudio", "captureFontPreferences", "captureFonts", "patchFontPreferences", "patchFontDetectionWindow", "installFingerprintIframeHook",
     "getShaderPrecisionFormat", "matchMedia", "getTimezoneOffset", "OfflineAudioContext", "fingerprintJS"

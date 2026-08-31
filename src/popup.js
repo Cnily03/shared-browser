@@ -29,7 +29,7 @@ async function call(type, button) {
   setRemoteButtonLoading(button, true);
   try {
     const result = await chrome.runtime.sendMessage({ type });
-    if (!result?.ok) throw new Error(result?.error || "操作失败");
+    if (!result?.ok) throw new Error(result?.error || "Operation failed");
     toast.success(result.message);
     await refresh();
   } catch (error) {
@@ -52,23 +52,23 @@ async function refresh() {
     document.querySelector(`[data-section="${feature}"]`).classList.toggle("auto-active", active);
   }
   document.querySelector("#cookieShareWarning").hidden = !(result.cookieEnabled && result.cookieAuto);
-  document.querySelector("#fingerprintCache").textContent = result.fingerprintCached ? "已就绪" : "为空";
-  document.querySelector("#cookieCache").textContent = result.cookieCached ? "已就绪" : "为空";
+  document.querySelector("#fingerprintCache").textContent = result.fingerprintCached ? "ready" : "empty";
+  document.querySelector("#cookieCache").textContent = result.cookieCached ? "ready" : "empty";
   document.querySelectorAll("[data-time]").forEach((element) => {
-    const verb = element.dataset.time.includes("Upload") ? "上次上载" : "上次同步";
+    const verb = element.dataset.time.includes("Upload") ? "Last upload" : "Last fetch";
     element.textContent = `${verb}: ${formatTime(result[element.dataset.time])}`;
   });
   webdavConfigured = Boolean(result.configured);
-  state.textContent = result.configured ? "WebDAV 已配置" : "WebDAV 尚未配置";
+  state.textContent = result.configured ? "WebDAV configured" : "WebDAV not configured";
   updateControlAvailability();
 }
 
 function formatTime(value) {
-  if (!value) return "从未";
+  if (!value) return "Never";
   const date = new Date(value);
   const today = new Date();
   const sameDay = date.toDateString() === today.toDateString();
-  return new Intl.DateTimeFormat("zh-CN", sameDay
+  return new Intl.DateTimeFormat("en-US", sameDay
     ? { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }
     : { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(date);
 }
@@ -78,7 +78,7 @@ async function persistFeatureState(input, type) {
   busy(true);
   try {
     const result = await chrome.runtime.sendMessage({ type, feature: input.dataset.feature, value: input.checked });
-    if (!result?.ok) throw new Error(result?.error || "更新失败");
+    if (!result?.ok) throw new Error(result?.error || "Update failed");
     toast.success(result.message);
     await refresh();
   } catch (error) {
@@ -101,7 +101,7 @@ for (const input of document.querySelectorAll('input[data-feature][data-key="aut
     const target = event.currentTarget;
     if (target.checked && !webdavConfigured) {
       target.checked = false;
-      toast.error("请先配置 WebDAV");
+      toast.error("Configure WebDAV first");
       return;
     }
     persistFeatureState(target, "setAutomaticState");
@@ -122,7 +122,7 @@ document.querySelectorAll("button[data-clear-cache]").forEach((button) => button
   busy(true);
   try {
     const result = await chrome.runtime.sendMessage({ type: "clearCache", feature: button.dataset.clearCache });
-    if (!result?.ok) throw new Error(result?.error || "清空失败");
+    if (!result?.ok) throw new Error(result?.error || "Clear failed");
     toast.success(result.message);
     disarmCacheButton(button);
     await refresh();
@@ -142,7 +142,7 @@ copyActualFingerprintButton.addEventListener("click", async () => {
   clearTimeout(copiedFingerprintTimer);
   try {
     const result = await chrome.runtime.sendMessage({ type: "captureActualFingerprintDetails" });
-    if (!result?.ok || !result.fingerprint) throw new Error(result?.error || "实际浏览器指纹采集失败");
+    if (!result?.ok || !result.fingerprint) throw new Error(result?.error || "Failed to capture the actual browser fingerprint");
     await navigator.clipboard.writeText(JSON.stringify(result.fingerprint, null, 2));
     copyActualFingerprintButton.classList.add("is-copied");
     copiedFingerprintTimer = setTimeout(() => copyActualFingerprintButton.classList.remove("is-copied"), 1500);
@@ -161,4 +161,4 @@ exportEnvironmentButton.addEventListener("click", () => openSnapshotAction("snap
 importEnvironmentButton.addEventListener("click", () => openSnapshotAction("snapshot.import"));
 document.querySelector("#options").addEventListener("click", () => chrome.runtime.openOptionsPage());
 updateControlAvailability();
-refresh().catch((error) => { state.textContent = "状态不可用"; toast.error(error.message); });
+refresh().catch((error) => { state.textContent = "Status unavailable"; toast.error(error.message); });

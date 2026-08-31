@@ -1,81 +1,81 @@
 # Shared Browser
 
-Shared Browser 是一个 Chrome Manifest V3 扩展，用于在受控域名范围内切换和共享浏览器 Cookie 与 JavaScript 可见指纹。
+Shared Browser is a Chrome Manifest V3 extension for switching and sharing browser cookies and JavaScript-visible fingerprints within a controlled domain scope.
 
-扩展支持 WebDAV 远程同步和 `.sbn` Snapshot 离线交换。WebDAV 是可选配置：没有远程服务器时，仍可使用本地缓存、导入导出和手动切换环境。
+The extension supports remote synchronization through WebDAV and offline exchange through `.sbn` snapshots. WebDAV is optional: local caches, snapshot import/export, and manual environment switching remain available without a remote server.
 
-## 功能
+## Features
 
-- 通过 WebDAV Fetch / Upload 浏览器指纹与 Cookie
-- 将缓存中的外部环境 Apply 到当前浏览器
-- 启用外部 Cookie 前自动 Backup，关闭后 Restore 原本环境
-- 按域名白名单限制 Cookie 和指纹的作用范围
-- 自动同步指纹，以及双向检查 Cookie 变化
-- 导入、导出单文件 `.sbn` Snapshot
-- 保存最近 300 条活动日志，便于检查 Fetch、Apply、Upload 和 Restore
-- 支持无认证或 Basic Authentication WebDAV
+- Fetch and upload browser fingerprints and cookies through WebDAV
+- Apply cached external environments to the current browser
+- Back up the current cookie environment before enabling external cookies, then restore it when disabled
+- Restrict cookie and fingerprint access with a global domain allowlist
+- Automatically synchronize fingerprints and check cookie changes bidirectionally
+- Import and export single-file `.sbn` snapshots
+- Retain up to 300 activity log entries for fetch, apply, upload, and restore operations
+- Support unauthenticated WebDAV and HTTP Basic Authentication
 
-## 工作方式
+## How it works
 
-扩展中的浏览器环境分为三层：
+Shared Browser uses three environment layers:
 
-| 层级 | 含义 |
+| Layer | Meaning |
 | --- | --- |
-| 当前环境 | 浏览器此刻实际生效的 Cookie 和页面可见指纹 |
-| 本地缓存 | 最近一次 Fetch 或 Snapshot 导入得到的外部环境 |
-| 远程环境 | WebDAV 中保存的共享指纹和 Cookie |
+| Current environment | Cookies and page-visible fingerprint currently active in the browser |
+| Local cache | External environment obtained by the latest fetch or snapshot import |
+| Remote environment | Shared fingerprint and cookies stored on WebDAV |
 
-Popup 中的两个 Master switch 决定是否 Apply 外部环境：
+The two master switches in the popup control whether the external environment is applied:
 
-- 未配置 WebDAV：打开开关时直接 Apply 本地缓存；缓存为空时不修改当前环境。
-- 已配置 WebDAV：打开开关时先 Fetch/Sync 远程内容，再 Apply 更新后的缓存。
-- “自动”开关只有在 WebDAV 已配置时才能打开。
+- Without WebDAV, enabling a master switch applies the existing local cache. An empty cache leaves the current environment unchanged.
+- With WebDAV configured, enabling a master switch fetches the remote environment before applying the updated cache.
+- Automatic mode can only be enabled when WebDAV is configured.
 
-### 浏览器指纹
+### Browser fingerprint
 
-“使用外部浏览器指纹”会把缓存指纹应用到白名单内已打开的页面。关闭后停止覆盖，页面恢复读取浏览器原始值。
+Enabling **Use external browser fingerprint** applies the cached fingerprint to open pages within the allowlist. Disabling it stops the override so pages can read the browser's original values again.
 
-自动模式会在白名单页面导航和后台轮询时重新 Fetch。手动 Upload 始终采集浏览器当前未被覆盖的实际指纹。
+Automatic mode fetches the fingerprint again during navigation within the allowlist and during background polling. A manual upload always captures the browser's actual, non-overridden fingerprint.
 
-### Cookie
+### Cookies
 
-打开“使用外部 Cookie”时，扩展会先 Backup 当前白名单范围内的 Cookie，再 Apply 外部 Cookie。关闭时会清理共享环境并 Restore 启用前的 Backup。
+Enabling **Use external cookies** first backs up the current cookies within the allowlist, then applies the external cookie environment. Disabling it clears the shared environment and restores the backup created when the feature was enabled.
 
-自动模式会监听白名单范围内的 Cookie 变化并按需 Upload，同时在页面导航和后台轮询时执行远程检查。Cookie 按域名分别存放，避免不同域名之间相互覆盖。
+Automatic mode watches cookies within the allowlist and uploads changes when necessary. It also performs remote checks during navigation and background polling. Cookies are stored separately by domain to avoid unrelated domains overwriting one another.
 
-## 安装
+## Installation
 
-### 加载源码
+### Load the source directory
 
-1. 打开 `chrome://extensions`。
-2. 启用“开发者模式”。
-3. 点击“加载已解压的扩展程序”。
-4. 选择仓库根目录。
+1. Open `chrome://extensions`.
+2. Enable **Developer mode**.
+3. Select **Load unpacked**.
+4. Choose the repository root.
 
-修改代码后，需要在扩展管理页面点击“重新加载”。仅关闭再打开 Popup 不会更新后台 Service Worker。
+After changing the source, use **Reload** on the extensions page. Closing and reopening the popup does not reload the background service worker.
 
-### 加载构建产物
+### Load a build
 
 ```bash
 pnpm build
 ```
 
-然后在 `chrome://extensions` 中加载 `dist/extension`。
+Then load `dist/extension` from `chrome://extensions`.
 
-## 配置
+## Configuration
 
-打开扩展设置页，配置全局作用范围，并按需填写 WebDAV：
+Open the extension settings, configure the global scope, and optionally provide WebDAV settings:
 
-- WebDAV 目录地址：可选；留空表示禁用远程功能。
-- 用户名和密码：可选；均留空时不发送认证信息。
-- 指纹文件路径：默认为 `fingerprint.json`。
-- Cookie 子目录：默认为 `cookies`。
-- 白名单文件路径：可选；用于单独上传或下载白名单文本。
-- 自动检查间隔：最短 30 秒，实际调度受 Chrome 后台定时器限制。
+- **WebDAV directory URL:** optional; leave blank to disable remote features.
+- **Username and password:** optional; leave both blank for unauthenticated access.
+- **Fingerprint file path:** defaults to `fingerprint.json`.
+- **Cookie subdirectory:** defaults to `cookies`.
+- **Allowlist file path:** optional; used to upload or download the allowlist as a separate text file.
+- **Automatic check interval:** at least 30 seconds; actual scheduling is subject to Chrome background timer limits.
 
-WebDAV 目录需要具备 `GET`、`PUT`、`PROPFIND` 和 `MKCOL` 权限。建议使用 HTTPS 和权限受限的专用账号。
+The WebDAV directory must permit `GET`, `PUT`, `PROPFIND`, and `MKCOL`. Use HTTPS and a restricted account whenever possible.
 
-### 白名单语法
+### Allowlist syntax
 
 ```text
 .
@@ -84,69 +84,69 @@ WebDAV 目录需要具备 `GET`、`PUT`、`PROPFIND` 和 `MKCOL` 权限。建议
 account.example.org
 ```
 
-| 规则 | 匹配范围 |
+| Rule | Scope |
 | --- | --- |
-| `.` | 所有域名和 IP |
-| `.example.com` | `example.com` 及其所有子域名 |
-| `example.com` | 仅该域名 |
-| `!rule` | 排除匹配项 |
+| `.` | All domains and IP addresses |
+| `.example.com` | `example.com` and all its subdomains |
+| `example.com` | The exact domain only |
+| `!rule` | Exclude matching entries |
 
-规则按从上到下的顺序计算，后面的匹配结果会覆盖前面的结果。
+Rules are evaluated from top to bottom. A later matching rule overrides an earlier one.
 
-## Snapshot
+## Snapshots
 
-Popup 中的“导出”和“导入”会打开临时设置标签页执行 Snapshot 流程，操作完成或取消后自动关闭。
+The popup's **Export** and **Import** actions open a temporary settings tab to complete the snapshot workflow. The tab closes automatically when the operation finishes or is canceled.
 
-导出内容来自当前正在生效的浏览器环境，并经过全局白名单过滤。生成文件包含：
+Exports capture the browser environment currently in effect after filtering it through the global allowlist. A snapshot contains:
 
-- 扩展版本
-- 创建时间戳
-- 操作系统与 CPU 架构
-- 白名单范围内的 Cookie
-- 当前生效的浏览器指纹
+- Extension version
+- Creation timestamp
+- Operating system and CPU architecture
+- Cookies within the allowlist
+- Currently active browser fingerprint
 
-文件名格式：
+File names use this format:
 
 ```text
 shared-browser.snapshot.<timestamp>.sbn
 ```
 
-导入时会先显示来源、创建时间、扩展版本和 Cookie 数量，确认后把数据写入本地缓存。如果对应 Master switch 已开启，导入内容会立即 Apply。
+Before importing, the extension displays the source platform, creation time, extension version, and cookie count. After confirmation, the data is stored in the local cache. If a corresponding master switch is enabled, the imported data is applied immediately.
 
-### 文件结构
+### File structure
 
-`.sbn` 是紧凑二进制文件，按顺序包含：
+An `.sbn` snapshot is a compact binary file containing, in order:
 
-1. 8 字节 MAGIC：`SBENV001`
-2. 8 字节大端 uint64 毫秒时间戳
-3. 32 字节 unsigned JSON SHA-256
-4. unsigned JSON 与“时间戳字节 SHA-256”循环异或后的数据流
+1. 8-byte magic value: `SBENV001`
+2. 8-byte big-endian unsigned 64-bit millisecond timestamp
+3. 32-byte SHA-256 digest of the unsigned JSON
+4. The unsigned JSON XORed repeatedly with the SHA-256 digest of the timestamp bytes
 
-解析时会验证 MAGIC、文件头与 JSON 内时间戳，以及 SHA-256 完整性；任一验证失败都会报告 Snapshot 签名校验失败。
+The parser verifies the magic value, the timestamp in both the header and JSON, and the SHA-256 digest. Any mismatch is reported as a snapshot signature verification failure.
 
-> XOR 封装和无密钥 SHA-256 只用于格式识别与损坏检测，不提供加密或来源认证。Snapshot 可能包含登录凭据，请像保护 Cookie 一样妥善保管 `.sbn` 文件。
+> The XOR encoding and unkeyed SHA-256 digest provide format identification and corruption detection only. They do not provide encryption or source authentication. Snapshots may contain login credentials; protect `.sbn` files as carefully as cookies.
 
-## 开发
+## Development
 
-项目不需要打包器，源码位于 `src/`，构建脚本会复制扩展文件并生成可加载目录。
+The project does not require a bundler. Source files live in `src/`, and the build script copies the extension into a loadable output directory.
 
 ```bash
-pnpm test       # 运行测试
-pnpm check      # 检查 Manifest 和项目结构
-pnpm build      # 生成 dist/extension
-pnpm build:zip  # 生成 ZIP 包
-pnpm build:crx  # 生成签名 CRX
+pnpm test       # Run tests
+pnpm check      # Validate the manifest and project structure
+pnpm build      # Generate dist/extension
+pnpm build:zip  # Generate a ZIP package
+pnpm build:crx  # Generate a signed CRX
 ```
 
-首次执行 `build:crx` 时可能生成 `shared-browser.pem`。该私钥决定扩展 ID，后续发布升级必须继续使用同一密钥，请单独备份且不要提交到仓库。
+The first `build:crx` run may generate `shared-browser.pem`. This private key determines the extension ID and must be reused for future releases. Back it up separately and never commit it.
 
-## 安全说明
+## Security
 
-- Cookie 可能包含有效登录会话。
-- 白名单范围越大，扩展能够读取和替换的 Cookie 越多。
-- WebDAV 凭据保存在 Chrome Sync Storage 中。
-- 请仅连接可信服务器，并优先使用 HTTPS。
-- 分享 Snapshot 前请确认其中允许携带的域名和环境信息。
+- Cookies may contain active login sessions.
+- A broader allowlist lets the extension read and replace more cookies.
+- WebDAV credentials are stored in Chrome Sync Storage.
+- Connect only to trusted servers and prefer HTTPS.
+- Review the permitted domains and environment data before sharing a snapshot.
 
 ## License
 

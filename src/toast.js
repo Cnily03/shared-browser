@@ -39,7 +39,7 @@
       const close = this.document.createElement("button");
       close.type = "button";
       close.className = "toast-close";
-      close.setAttribute("aria-label", "关闭提示");
+      close.setAttribute("aria-label", "Dismiss notification");
       close.textContent = "×";
       close.addEventListener("click", () => this.dismiss(element));
 

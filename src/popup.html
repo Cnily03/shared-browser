@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -7,45 +7,45 @@
   <link rel="stylesheet" href="ui.css">
 </head>
 <body class="popup">
-  <header><div><h1>Shared Browser</h1><div class="environment-tools"><button id="exportEnvironment" type="button">导出</button><span>·</span><button id="importEnvironment" type="button">导入</button><span class="environment-divider" aria-hidden="true"></span><span id="state">正在读取状态…</span></div></div><div class="popup-header-actions"><button id="copyActualFingerprint" class="header-icon-button" type="button" aria-label="复制实际浏览器指纹" title="复制实际浏览器指纹"><svg class="copy-fingerprint-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.1-.08 2.65-.3 4.1"/><path d="M14 13c0 2.6-.12 6.15-1.05 8.5"/><path d="M17.25 20.8c.32-1.35.55-3.3.55-5.8v-3a5.8 5.8 0 0 0-9.9-4.1"/><path d="M5.3 19.5c.45-1.45.7-3.65.7-7.5a6 6 0 0 1 .35-2"/><path d="M8.5 21.8c.32-.9.55-1.85.68-2.8"/><path d="M2.2 12A9.8 9.8 0 0 1 19 5.1"/><path d="M21.8 9.8c.15.7.2 1.45.2 2.2v3"/></svg><svg class="copy-success-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button><button id="options" class="link-button">设置</button></div></header>
+  <header><div><h1>Shared Browser</h1><div class="environment-tools"><button id="exportEnvironment" type="button">Export</button><span>·</span><button id="importEnvironment" type="button">Import</button><span class="environment-divider" aria-hidden="true"></span><span id="state">Reading status…</span></div></div><div class="popup-header-actions"><button id="copyActualFingerprint" class="header-icon-button" type="button" aria-label="Copy actual browser fingerprint" title="Copy actual browser fingerprint"><svg class="copy-fingerprint-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.1-.08 2.65-.3 4.1"/><path d="M14 13c0 2.6-.12 6.15-1.05 8.5"/><path d="M17.25 20.8c.32-1.35.55-3.3.55-5.8v-3a5.8 5.8 0 0 0-9.9-4.1"/><path d="M5.3 19.5c.45-1.45.7-3.65.7-7.5a6 6 0 0 1 .35-2"/><path d="M8.5 21.8c.32-.9.55-1.85.68-2.8"/><path d="M2.2 12A9.8 9.8 0 0 1 19 5.1"/><path d="M21.8 9.8c.15.7.2 1.45.2 2.2v3"/></svg><svg class="copy-success-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button><button id="options" class="link-button">Settings</button></div></header>
   <main>
     <section class="feature" data-section="fingerprint">
       <div class="feature-head">
-        <label class="switch-row"><span>使用外部浏览器指纹</span><input type="checkbox" data-feature="fingerprint" data-key="enabled"><i></i></label>
-        <label class="switch-row compact"><span>自动</span><input type="checkbox" data-feature="fingerprint" data-key="auto"><i></i></label>
+        <label class="switch-row"><span>Use external browser fingerprint</span><input type="checkbox" data-feature="fingerprint" data-key="enabled"><i></i></label>
+        <label class="switch-row compact"><span>Auto</span><input type="checkbox" data-feature="fingerprint" data-key="auto"><i></i></label>
       </div>
-      <p>总开关关闭时仅允许手动更新缓存，不会应用覆盖</p>
+      <p>When disabled, manual cache updates are allowed but no override is applied</p>
       <div class="action-grid">
         <div class="action-cell">
-          <button data-action="downloadFingerprint" data-auto-direction="download"><span class="remote-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg><span class="button-spinner"></span></span><span>从远程同步</span><span class="auto-dot"></span></button>
-          <small data-time="fingerprintLastSyncAt">上次同步: 从未</small>
+          <button data-action="downloadFingerprint" data-auto-direction="download"><span class="remote-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg><span class="button-spinner"></span></span><span>Fetch remote</span><span class="auto-dot"></span></button>
+          <small data-time="fingerprintLastSyncAt">Last fetch: Never</small>
         </div>
         <div class="action-cell">
-          <button data-action="uploadFingerprint" class="secondary"><span class="remote-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0 5 5m-5-5-5 5M5 20h14"/></svg><span class="button-spinner"></span></span><span>向远程上载</span><span></span></button>
-          <small data-time="fingerprintLastUploadAt">上次上载: 从未</small>
+          <button data-action="uploadFingerprint" class="secondary"><span class="remote-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0 5 5m-5-5-5 5M5 20h14"/></svg><span class="button-spinner"></span></span><span>Upload remote</span><span></span></button>
+          <small data-time="fingerprintLastUploadAt">Last upload: Never</small>
         </div>
       </div>
     </section>
     <section class="feature" data-section="cookie">
       <div class="feature-head">
-        <label class="switch-row"><span>使用外部 Cookie</span><input type="checkbox" data-feature="cookie" data-key="enabled"><i></i></label>
-        <label class="switch-row compact"><span>自动</span><input type="checkbox" data-feature="cookie" data-key="auto"><i></i></label>
+        <label class="switch-row"><span>Use external cookies</span><input type="checkbox" data-feature="cookie" data-key="enabled"><i></i></label>
+        <label class="switch-row compact"><span>Auto</span><input type="checkbox" data-feature="cookie" data-key="auto"><i></i></label>
       </div>
-      <p>总开关关闭时仅允许手动更新缓存，不会改动 Cookie</p>
+      <p>When disabled, manual cache updates are allowed but cookies are not changed</p>
       <div class="action-grid">
         <div class="action-cell">
-          <button data-action="downloadCookies" data-auto-direction="download"><span class="remote-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg><span class="button-spinner"></span></span><span>从远程同步</span><span class="auto-dot"></span></button>
-          <small data-time="cookieLastSyncAt">上次同步: 从未</small>
+          <button data-action="downloadCookies" data-auto-direction="download"><span class="remote-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg><span class="button-spinner"></span></span><span>Fetch remote</span><span class="auto-dot"></span></button>
+          <small data-time="cookieLastSyncAt">Last fetch: Never</small>
         </div>
         <div class="action-cell">
-          <button data-action="uploadCookies" class="secondary" data-auto-direction="upload"><span class="remote-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0 5 5m-5-5-5 5M5 20h14"/></svg><span class="button-spinner"></span></span><span>向远程上载</span><span class="auto-dot"></span></button>
-          <small data-time="cookieLastUploadAt">上次上载: 从未</small>
+          <button data-action="uploadCookies" class="secondary" data-auto-direction="upload"><span class="remote-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0 5 5m-5-5-5 5M5 20h14"/></svg><span class="button-spinner"></span></span><span>Upload remote</span><span class="auto-dot"></span></button>
+          <small data-time="cookieLastUploadAt">Last upload: Never</small>
         </div>
       </div>
-      <div id="cookieShareWarning" class="scope-warning" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.27 4.46 2.4 18.23A1.85 1.85 0 0 0 4 21h16a1.85 1.85 0 0 0 1.6-2.77L13.73 4.46a2 2 0 0 0-3.46 0Z"/><path d="M12 9v5m0 3h.01"/></svg><span>作用范围内的会话将被自动共享。</span></div>
+      <div id="cookieShareWarning" class="scope-warning" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.27 4.46 2.4 18.23A1.85 1.85 0 0 0 4 21h16a1.85 1.85 0 0 0 1.6-2.77L13.73 4.46a2 2 0 0 0-3.46 0Z"/><path d="M12 9v5m0 3h.01"/></svg><span>Sessions within the scope will be shared automatically.</span></div>
     </section>
   </main>
-  <footer><div><span>本地缓存：</span><button data-clear-cache="fingerprint"><span class="cache-state">指纹<span id="fingerprintCache">为空</span></span><span class="cache-confirm">清理指纹缓存</span></button><span>·</span><button data-clear-cache="cookie"><span class="cache-state">Cookie <span id="cookieCache">为空</span></span><span class="cache-confirm">清理 Cookie 缓存</span></button></div><span id="popupVersion" class="version-label"></span></footer>
+  <footer><div><span>Local cache:</span><button data-clear-cache="fingerprint"><span class="cache-state">Fingerprint <span id="fingerprintCache">empty</span></span><span class="cache-confirm">Clear fingerprint cache</span></button><span>·</span><button data-clear-cache="cookie"><span class="cache-state">Cookies <span id="cookieCache">empty</span></span><span class="cache-confirm">Clear cookie cache</span></button></div><span id="popupVersion" class="version-label"></span></footer>
   <script src="toast.js"></script>
   <script src="popup.js"></script>
 </body>

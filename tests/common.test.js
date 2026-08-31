@@ -4,22 +4,22 @@ require("../src/common.js");
 
 const { joinUrl, cookieFileName, cookieKey, domainAllowed, parseDomainAllowlist, cookieSetDetails } = global.SharedBrowser;
 
-test("白名单远程文件具有默认路径", () => {
+test("the remote allowlist file has a default path", () => {
   assert.equal(global.SharedBrowser.DEFAULTS.allowlistFile, "allowlist.txt");
   assert.equal(global.SharedBrowser.MESSAGE_TYPES.uploadAllowlist, "uploadAllowlistFile");
   assert.equal(global.SharedBrowser.MESSAGE_TYPES.downloadAllowlist, "downloadAllowlistFile");
 });
 
-test("拼接并编码 WebDAV 路径", () => {
+test("joins and encodes WebDAV paths", () => {
   assert.equal(joinUrl("https://dav.test/base/", "cookies", "a b.json"), "https://dav.test/base/cookies/a%20b.json");
 });
 
-test("Cookie 文件按当前主机区分", () => {
+test("cookie files are separated by current host", () => {
   assert.equal(cookieFileName("https://chat.openai.com/path"), "chat.openai.com.json");
   assert.equal(cookieFileName("http://localhost:8080"), "localhost_8080.json");
 });
 
-test("域名白名单区分精确和子域规则", () => {
+test("the domain allowlist distinguishes exact and subdomain rules", () => {
   const rules = ".openai.com\nchatgpt.com";
   assert.equal(domainAllowed("api.openai.com", rules), true);
   assert.equal(domainAllowed("openai.com", rules), true);
@@ -30,7 +30,7 @@ test("域名白名单区分精确和子域规则", () => {
   assert.deepEqual(parseDomainAllowlist("a.com, b.com\n# note"), ["a.com", "b.com"]);
 });
 
-test("白名单支持全局匹配、顺序排除和后续重新包含", () => {
+test("the allowlist supports global matching, ordered exclusions, and later re-inclusion", () => {
   const rules = ".\n!.openai.com\nchat.openai.com";
   assert.equal(domainAllowed("example.com", rules), true);
   assert.equal(domainAllowed("127.0.0.1", rules), true);
@@ -40,7 +40,7 @@ test("白名单支持全局匹配、顺序排除和后续重新包含", () => {
   assert.deepEqual(parseDomainAllowlist(".\n! .openai.com\n!\nchat.openai.com"), [".", "!.openai.com", "chat.openai.com"]);
 });
 
-test("下载 Cookie 时只保留可设置字段", () => {
+test("downloaded cookies retain only writable fields", () => {
   const value = cookieSetDetails({ name: "sid", value: "x", domain: ".example.com", path: "/", secure: true, httpOnly: true, sameSite: "lax", session: false, expirationDate: 123 });
   assert.equal(value.url, "https://example.com/");
   assert.equal(value.domain, ".example.com");
@@ -48,11 +48,11 @@ test("下载 Cookie 时只保留可设置字段", () => {
   assert.equal(value.storeId, undefined);
 });
 
-test("可明确指定下载设备的 Cookie Store", () => {
+test("the destination cookie store can be specified explicitly", () => {
   const value = cookieSetDetails({ name: "sid", value: "x", domain: ".example.com", path: "/", secure: true }, "local-store");
   assert.equal(value.storeId, "local-store");
 });
 
-test("Cookie 标识由域名、路径和名称组成", () => {
+test("cookie identity consists of domain, path, and name", () => {
   assert.equal(cookieKey({ storeId: "1", domain: ".example.com", path: "/app", name: "sid" }), ".example.com\t/app\tsid");
 });

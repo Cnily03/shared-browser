@@ -47,7 +47,7 @@ function selectSnapshotFile() {
     prompt.className = "snapshot-import-prompt";
     prompt.hidden = true;
     const text = document.createElement("span");
-    text.textContent = "选择快照文件";
+    text.textContent = "Select snapshot file";
     const input = document.createElement("input");
     input.type = "file";
     input.accept = ".sbn,application/octet-stream";
@@ -71,10 +71,10 @@ function selectSnapshotFile() {
 
 async function exportSnapshotFromAction() {
   const preview = await chrome.runtime.sendMessage({ type: "getSnapshotExportPreview" });
-  if (!preview?.ok) throw new Error(preview?.error || "无法读取导出数量");
-  if (!confirm(`将导出当前浏览器生效中的 ${preview.cookieCount} 个 Cookie 和指纹`)) return;
+  if (!preview?.ok) throw new Error(preview?.error || "Unable to read the export item count");
+  if (!confirm(`Export ${preview.cookieCount} cookies and the fingerprint currently active in this browser?`)) return;
   const result = await chrome.runtime.sendMessage({ type: "createSnapshotExport", collected: preview.collected });
-  if (!result?.ok) throw new Error(result?.error || "导出失败");
+  if (!result?.ok) throw new Error(result?.error || "Export failed");
   const url = URL.createObjectURL(new Blob([base64ToBytes(result.contentBase64)], { type: "application/octet-stream" }));
   const link = document.createElement("a");
   link.href = url;
@@ -89,11 +89,11 @@ async function importSnapshotFromAction() {
   if (!file) return;
   const contentBase64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
   const preview = await chrome.runtime.sendMessage({ type: "inspectSnapshotImport", contentBase64 });
-  if (!preview?.ok) throw new Error(preview?.error || "导入文件无效");
-  const fingerprintLabel = preview.hasFingerprint ? "和指纹" : "（不含指纹）";
-  if (!confirm(`将导入来自 ${preview.source}（创建于 ${formatFullTime(preview.timestamp)}，扩展版本 ${preview.extensionVersion}）的 ${preview.cookieCount} 个 Cookie ${fingerprintLabel}`)) return;
+  if (!preview?.ok) throw new Error(preview?.error || "Invalid import file");
+  const fingerprintLabel = preview.hasFingerprint ? " and a fingerprint" : " (no fingerprint)";
+  if (!confirm(`Import ${preview.cookieCount} cookies${fingerprintLabel} from ${preview.source} (created ${formatFullTime(preview.timestamp)}, extension version ${preview.extensionVersion})?`)) return;
   const result = await chrome.runtime.sendMessage({ type: "importSnapshot", contentBase64 });
-  if (!result?.ok) throw new Error(result?.error || "导入失败");
+  if (!result?.ok) throw new Error(result?.error || "Import failed");
 }
 
 async function runSnapshotAction() {
@@ -156,8 +156,8 @@ async function transferAllowlist(type) {
       config: currentAllowlistTransferConfig() };
     if (type === "upload") request.content = document.querySelector("#domainAllowlist").value;
     const result = await chrome.runtime.sendMessage(request);
-    if (!result?.ok && result?.error === "未知操作") throw new Error("扩展后台版本尚未更新，请重新加载扩展后再试");
-    if (!result?.ok) throw new Error(result?.error || "白名单远程操作失败");
+    if (!result?.ok && result?.error === "Unknown operation") throw new Error("The extension service worker is outdated. Reload the extension and try again.");
+    if (!result?.ok) throw new Error(result?.error || "Remote allowlist operation failed");
     if (type === "download") document.querySelector("#domainAllowlist").value = result.content;
     toast.success(result.message);
   } catch (error) {
@@ -176,14 +176,14 @@ async function save(event) {
     const values = Object.fromEntries(fields.map((name) => [name, document.querySelector(`#${name}`).value.trim()]));
     if (values.webdavUrl) {
       const parsed = new URL(values.webdavUrl);
-      if (!/^https?:$/.test(parsed.protocol)) throw new Error("WebDAV 地址必须使用 HTTP 或 HTTPS");
+      if (!/^https?:$/.test(parsed.protocol)) throw new Error("The WebDAV URL must use HTTP or HTTPS");
       values.webdavUrl = values.webdavUrl.replace(/\/+$/, "");
     }
     values.domainAllowlist = SharedBrowser.parseDomainAllowlist(values.domainAllowlist).join("\n");
     values.autoSyncIntervalSeconds = Math.max(30, Number(values.autoSyncIntervalSeconds) || 60);
     await chrome.storage.sync.set(values);
     await chrome.runtime.sendMessage({ type: "settingsSaved" });
-    toast.success("设置已保存");
+    toast.success("Settings saved");
   } catch (error) {
     throw error;
   } finally {
@@ -198,8 +198,8 @@ testButton.addEventListener("click", async () => {
   setTestButtonState("testing");
   try {
     const result = await chrome.runtime.sendMessage({ type: "testWebdav", config: currentWebdavConfig() });
-    if (!result?.ok) throw new Error(result?.error || "WebDAV 连接测试失败");
-    toast.success("连接成功");
+    if (!result?.ok) throw new Error(result?.error || "WebDAV connection test failed");
+    toast.success("Connection successful");
     setTestButtonState("success", 3000);
   } catch (error) {
     toast.error(error.message);
@@ -213,13 +213,13 @@ document.querySelector("#downloadAllowlist").addEventListener("click", () => tra
 
 async function loadLogs() {
   const result = await chrome.runtime.sendMessage({ type: "getLogs" });
-  if (!result?.ok) throw new Error(result?.error || "日志读取失败");
+  if (!result?.ok) throw new Error(result?.error || "Failed to read activity log");
   const list = document.querySelector("#logList");
   list.replaceChildren();
   if (!result.logs.length) {
     const empty = document.createElement("p");
     empty.className = "log-empty";
-    empty.textContent = "本次启动暂无日志";
+    empty.textContent = "No activity recorded during this browser session";
     list.append(empty);
     return;
   }
@@ -228,7 +228,7 @@ async function loadLogs() {
     row.className = `log-row${entry.ok ? "" : " log-error"}`;
     const time = document.createElement("time");
     time.dateTime = entry.time;
-    time.textContent = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date(entry.time));
+    time.textContent = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date(entry.time));
     const mode = document.createElement("span");
     mode.textContent = entry.mode || "SYSTEM";
     const operation = document.createElement("span");
@@ -257,9 +257,9 @@ clearLogsButton.addEventListener("click", async () => {
   clearLogsButton.disabled = true;
   try {
     const result = await chrome.runtime.sendMessage({ type: "clearLogs" });
-    if (!result?.ok) throw new Error(result?.error || "活动日志清空失败");
+    if (!result?.ok) throw new Error(result?.error || "Failed to clear activity log");
     await loadLogs();
-    toast.success("活动日志已清空");
+    toast.success("Activity log cleared");
   } catch (error) { toast.error(error.message); }
   finally { clearLogsButton.disabled = false; }
 });
@@ -270,7 +270,7 @@ load().catch((error) => toast.error(error.message));
 loadLogs().catch((error) => {
   const empty = document.createElement("p");
   empty.className = "log-empty";
-  empty.textContent = "日志暂不可用";
+  empty.textContent = "Activity log unavailable";
   document.querySelector("#logList").replaceChildren(empty);
   toast.error(error.message);
 });
