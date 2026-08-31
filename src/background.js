@@ -1,4 +1,4 @@
-importScripts("common.js");
+if (typeof importScripts === "function") importScripts("common.js");
 
 const { DEFAULTS, STATE_DEFAULTS, MESSAGE_TYPES, joinUrl, cookieKey, cookieSetDetails, basicAuth, parseDomainAllowlist, domainAllowed } = SharedBrowser;
 const SNAPSHOT_MAGIC = new TextEncoder().encode("SBENV001");

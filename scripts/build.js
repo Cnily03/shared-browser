@@ -5,10 +5,13 @@ const { spawnSync } = require("node:child_process");
 
 const root = path.resolve(__dirname, "..");
 const output = path.join(root, "dist");
-const staging = path.join(output, "extension");
-const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
+const optFirefox = process.argv.includes("--firefox");
+const manifestFilename = optFirefox ? "manifest.firefox.json" : "manifest.json";
+const staging = path.join(output, optFirefox ? "extension-firefox" : "extension");
+const manifest = JSON.parse(fs.readFileSync(path.join(root, manifestFilename), "utf8"));
 const optBuildCrx = process.argv.includes("--crx");
 const optBuildZip = process.argv.includes("--zip");
+const artifactSuffix = optFirefox ? "-firefox" : "";
 
 function cleanInsideOutput(target) {
   const resolved = path.resolve(target);
@@ -86,7 +89,7 @@ function extensionFiles() {
 function buildDist() {
   cleanInsideOutput(staging);
   fs.mkdirSync(staging, { recursive: true });
-  fs.copyFileSync(path.join(root, "manifest.json"), path.join(staging, "manifest.json"));
+  fs.copyFileSync(path.join(root, manifestFilename), path.join(staging, "manifest.json"));
   fs.cpSync(path.join(root, "src"), path.join(staging, "src"), { recursive: true });
   console.log(`Created ${staging}`);
 }
@@ -110,7 +113,7 @@ function findChrome() {
 }
 
 function buildZip() {
-  const destination = path.join(output, `shared-browser-${manifest.version}.zip`);
+  const destination = path.join(output, `shared-browser-${manifest.version}${artifactSuffix}.zip`);
   createZip(extensionFiles(), destination);
   console.log(`Created ${destination}`);
 }
@@ -129,7 +132,7 @@ function buildCrx() {
   if (result.status !== 0) throw new Error(`Chrome packaging failed with exit code ${result.status}.`);
   if (!fs.existsSync(generatedCrx)) throw new Error("Chrome did not create a CRX file.");
   if (fs.existsSync(generatedPem)) fs.renameSync(generatedPem, key);
-  const destination = path.join(output, `shared-browser-${manifest.version}.crx`);
+  const destination = path.join(output, `shared-browser-${manifest.version}${artifactSuffix}.crx`);
   fs.rmSync(destination, { force: true });
   fs.renameSync(generatedCrx, destination);
   console.log(`Created ${destination}`);

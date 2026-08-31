@@ -14,7 +14,7 @@
   ],
   "host_permissions": ["<all_urls>"],
   "background": {
-    "scripts": ["src/background.js"]
+    "scripts": ["src/common.js", "src/background.js"]
   },
   "action": {
     "default_title": "Shared Browser",
@@ -38,7 +38,7 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "shared-browser@cnily.top",
-      "strict_min_version": "109.0"
+      "strict_min_version": "128.0"
     }
   }
 }
