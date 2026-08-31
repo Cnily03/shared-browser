@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "Shared Browser",
+  "version": "0.9.1",
+  "description": "通过 WebDAV 在域名白名单内共享浏览器指纹配置和 Cookie。",
+  "permissions": [
+    "storage",
+    "cookies",
+    "tabs",
+    "scripting",
+    "webNavigation",
+    "alarms",
+    "clipboardWrite"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "scripts": ["src/background.js"]
+  },
+  "action": {
+    "default_title": "Shared Browser",
+    "default_popup": "src/popup.html"
+  },
+  "options_page": "src/options.html",
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/fingerprint-runtime.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/common.js", "src/fingerprint-bootstrap.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "shared-browser@cnily.top",
+      "strict_min_version": "109.0"
+    }
+  }
+}
