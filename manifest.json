@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Shared Browser",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Share browser fingerprint settings and cookies through WebDAV within a domain allowlist.",
   "permissions": [
     "storage",
