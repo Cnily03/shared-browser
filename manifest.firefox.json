@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Shared Browser",
   "version": "0.9.1",
-  "description": "通过 WebDAV 在域名白名单内共享浏览器指纹配置和 Cookie。",
+  "description": "Share browser fingerprint settings and cookies through WebDAV within a domain allowlist.",
   "permissions": [
     "storage",
     "cookies",
@@ -14,7 +14,7 @@
   ],
   "host_permissions": ["<all_urls>"],
   "background": {
-    "scripts": ["src/background.js"]
+    "scripts": ["src/common.js", "src/background.js"]
   },
   "action": {
     "default_title": "Shared Browser",
@@ -38,7 +38,7 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "shared-browser@cnily.top",
-      "strict_min_version": "109.0"
+      "strict_min_version": "128.0"
     }
   }
 }
